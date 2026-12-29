@@ -2,6 +2,16 @@
 
 Each release is on PyPI as `evalgent-sdk`; pin one with `evalgent-sdk==VERSION` (README).
 
+## Unreleased
+
+- Tested with Pipecat 1.19 and LiveKit Agents 1.9.7 (the test suite's versions, and the newest
+  in the compatibility matrix). Supported ranges are unchanged.
+- **With OpenTelemetry 1.45.3 or newer, Evalgent's exporter again takes none of your
+  `OTEL_EXPORTER_OTLP_*` settings**: that release adds `OTEL_EXPORTER_OTLP_HEADERS` to the
+  headers the SDK gives and reads the client certificate onto the SDK's session, so your own
+  collector's headers and mutual-TLS certificate could reach Evalgent. Both are now dropped.
+- `certifi` 2026.10.18 or newer (security fix).
+
 ## 0.1.0b4 (2026-12-28)
 
 - **Apache License 2.0** (LICENSE and NOTICE ship with the package).
