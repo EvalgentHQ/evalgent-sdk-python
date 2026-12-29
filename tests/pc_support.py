@@ -30,7 +30,7 @@ from pipecat.processors.aggregators.llm_response_universal import (
 from pipecat.services.llm_service import FunctionCallParams
 from pipecat.services.openai.llm import OpenAILLMService
 from pipecat.services.openai.stt import OpenAISTTService
-from pipecat.services.openai.tts import OpenAITTSService
+from pipecat.services.openai.tts import OpenAITTSService  # pyright: ignore[reportDeprecated]
 from pipecat.transports.base_transport import BaseTransport, TransportParams
 from pipecat.turns.user_start import TranscriptionUserTurnStartStrategy, VADUserTurnStartStrategy
 from pipecat.turns.user_stop import SpeechTimeoutUserTurnStopStrategy
@@ -139,7 +139,8 @@ def example_pipeline(
     llm = OpenAILLMService(api_key=NO_KEY, settings=settings)
     llm._client = FakeLLMClient(list(replies or REPLIES))  # pyright: ignore[reportAttributeAccessIssue, reportPrivateUsage]
     llm.register_function("get_weather", _get_weather)  # pyright: ignore[reportUnknownMemberType]
-    tts = OpenAITTSService(api_key=NO_KEY)
+    # Deprecated since Pipecat 1.18, kept: the example's fakes stand in for its client.
+    tts = OpenAITTSService(api_key=NO_KEY)  # pyright: ignore[reportDeprecated]
     tts._client = FakeTTSClient()  # pyright: ignore[reportAttributeAccessIssue, reportPrivateUsage]
     tools = ToolsSchema(
         standard_tools=[

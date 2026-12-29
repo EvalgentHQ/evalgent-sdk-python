@@ -45,7 +45,8 @@ PIPECAT: Final = (
     "0.0.108",  # services' settings as objects (_settings), system_instruction
     "1.0.0",  # 1.x: OpenAILLMContext gone; PipelineTask
     "1.4.0",  # PipelineWorker, WorkerRunner; no auto_start_recording yet
-    "1.12.0",  # the dev group's pin: settings public, recorder events
+    "1.12.0",  # settings public, recorder events
+    "1.19.0",  # the dev group's pin: services' clients closed at cleanup
 )
 # One version per generation. Supported in full from 1.2.3.
 LIVEKIT: Final = (
@@ -57,8 +58,9 @@ LIVEKIT: Final = (
     "1.7.1",  # start() runs _update_activity_task; lk.pii.* attributes
     "1.8.0",  # the room on every span (LiveKit's own stamp), gen_ai.* attributes
     "1.8.5",  # gen_ai.conversation.id on every span
-    "1.8.6",  # the dev group's pin
+    "1.8.6",
     "1.8.8",  # OpenTelemetry 1.45
+    "1.9.7",  # the dev group's pin: JobContext._init_recording, livekit-api 2 (async auth)
 )
 FRAMEWORKS: Final = {
     "pipecat": (PIPECAT, "pipecat-ai[openai]=={}", "neutral_call.py"),

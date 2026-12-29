@@ -9,7 +9,7 @@ import contextlib
 import inspect
 import sys
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Generator
 from types import SimpleNamespace
 from typing import Any
 
@@ -105,7 +105,7 @@ def job(sid: str = ROOM_SID) -> Any:
         _pending_tasks=[],
     )
 
-    def init_recording(_options: object) -> None:
+    def init_recording(_options: object, **_kwargs: object) -> None:
         return None
 
     def add_shutdown_callback(callback: Any) -> None:  # as JobContext does
@@ -124,6 +124,7 @@ def job(sid: str = ROOM_SID) -> Any:
             await callback(reason)
 
     ctx.init_recording = init_recording
+    ctx._init_recording = init_recording  # its name from 1.9
     ctx.add_shutdown_callback = add_shutdown_callback
     ctx.room = ctx.job.room
     ctx.simulation_context = lambda: None
@@ -219,8 +220,16 @@ async def closed_on(session: Any, reason: Any, error: Any = None) -> None:
     await task
 
 
-def _no_auth(*_: object, **__: object) -> dict[str, str]:
-    return {}
+class _NoAuth(dict[str, str]):
+    """No headers, taken as they are or awaited (``_auth_header`` is async from livekit-api 2)."""
+
+    def __await__(self) -> Generator[None, None, dict[str, str]]:
+        yield from ()
+        return self
+
+
+def _no_auth(*_: object, **__: object) -> _NoAuth:
+    return _NoAuth()
 
 
 def transfers(answer: Callable[[], Awaitable[Any]]) -> Callable[[str], Awaitable[Any]]:

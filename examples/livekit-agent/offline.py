@@ -110,7 +110,8 @@ def _job_context(room_sid: str) -> Any:
         for callback in callbacks:
             await callback(reason)
 
-    ctx.init_recording = lambda options: None
+    ctx.init_recording = lambda options, **kwargs: None
+    ctx._init_recording = ctx.init_recording  # its name from LiveKit Agents 1.9
     ctx.add_shutdown_callback = add_shutdown_callback
     ctx.room = ctx.job.room
     ctx.simulation_context = lambda: None

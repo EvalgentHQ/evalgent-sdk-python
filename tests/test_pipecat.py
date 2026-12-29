@@ -1,4 +1,4 @@
-"""The SDK on a real Pipecat 1.12 pipeline (the example agent's services on in-process
+"""The SDK on a real Pipecat 1.19 pipeline (the example agent's services on in-process
 fakes) against a fake Evalgent: only calls observed, tracing on and named, the setup announced
 when due, the call's details then its stereo recording, and nothing ever raised into
 the pipeline."""
@@ -91,7 +91,7 @@ async def test_two_turn_call_traced_announced_and_uploaded(
     assert announcement["setup_id"] == fingerprint(announcement["setup"])
     assert announcement["build"] == "v14"
     assert announcement["environment"] == "production"
-    assert announcement["framework_version"] == "1.12.0"
+    assert announcement["framework_version"] == "1.19.0"
     assert announcement["sdk_version"] == evalgent_sdk.__version__
     assert announcement["runtime"].startswith("python 3.")
 
@@ -190,7 +190,7 @@ async def test_call_details_say_which_sdk_sent_them(on: None, ingest: Ingest) ->
     sent = ingest.to("/v1/calls")[0]
     assert sent.json()["client"] == {
         "framework": "pipecat",
-        "framework_version": "1.12.0",
+        "framework_version": "1.19.0",
         "sdk_version": evalgent_sdk.__version__,
         "runtime": f"python {platform.python_version()}",
     }

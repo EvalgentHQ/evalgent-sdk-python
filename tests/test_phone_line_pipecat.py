@@ -1,4 +1,4 @@
-"""The phone line from Pipecat, on the suite's Pipecat (1.12)
+"""The phone line from Pipecat, on the suite's Pipecat (1.19)
 against a fake Evalgent. The transport's own events say the caller's line connected and that
 the caller left; the frames an observer sees say the agent ended the call, a fatal error, and
 each keypad press (its time only, never the digit). Who ended the call goes in the call

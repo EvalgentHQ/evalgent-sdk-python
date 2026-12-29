@@ -36,7 +36,7 @@ import json
 import math
 import sys
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Generator
 from importlib.metadata import version
 from pathlib import Path
 from types import SimpleNamespace
@@ -154,7 +154,11 @@ def job(sid: str) -> Any:
         for callback in callbacks:
             await callback(reason)
 
-    ctx.init_recording = lambda _options: None  # pyright: ignore[reportUnknownLambdaType]
+    def init_recording(_options: object, **_kwargs: object) -> None:
+        return None
+
+    ctx.init_recording = init_recording
+    ctx._init_recording = init_recording  # its name from 1.9
     ctx.add_shutdown_callback = add_shutdown_callback
     ctx.room = ctx.job.room
     ctx.simulation_context = lambda: None
@@ -237,8 +241,16 @@ def sip_caller(reason: Any = None) -> Any:
     )
 
 
-def _no_auth(*_: object, **__: object) -> dict[str, str]:
-    return {}
+class _NoAuth(dict[str, str]):
+    """No headers, taken as they are or awaited (``_auth_header`` is async from livekit-api 2)."""
+
+    def __await__(self) -> Generator[None, None, dict[str, str]]:
+        yield from ()
+        return self
+
+
+def _no_auth(*_: object, **__: object) -> _NoAuth:
+    return _NoAuth()
 
 
 async def transfer(room_name: str) -> None:

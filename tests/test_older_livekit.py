@@ -147,7 +147,7 @@ async def test_sdk_stamps_the_room_before_1_8(
     scoped = [s for s in ours.get_finished_spans() if s.instrumentation_scope is not None]
     livekit_spans = [s for s in scoped if s.instrumentation_scope.name == "livekit-agents"]  # pyright: ignore[reportOptionalMemberAccess]
     assert livekit_spans
-    assert {dict(s.attributes or {}).get("room_id") for s in livekit_spans} == {ROOM_SID}
+    assert {str(dict(s.attributes or {}).get("room_id")) for s in livekit_spans} == {ROOM_SID}
 
 
 async def test_old_job_context_called_the_old_way(

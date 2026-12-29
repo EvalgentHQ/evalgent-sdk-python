@@ -1,6 +1,6 @@
 """A generation-neutral Pipecat call for the Evalgent SDK: it finds what it needs in
 Pipecat by feature detection only, so the same check runs in one environment per Pipecat version
-(``run_matrix.py``, 0.0.55 to 1.12) and in the main suite (test_pipecat_compat.py).
+(``run_matrix.py``, 0.0.55 to 1.19) and in the main suite (test_pipecat_compat.py).
 
 Pipecat's real OpenAI services sit in the pipeline (never called: no keys, no network), between
 an input and an output transport, with the context aggregators (the universal ones where Pipecat

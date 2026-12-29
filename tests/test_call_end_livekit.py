@@ -1,4 +1,4 @@
-"""How a LiveKit call ended, on the suite's LiveKit (1.8.6):
+"""How a LiveKit call ended, on the suite's LiveKit (1.9.7):
 
 - a SIP transfer LiveKit says succeeded ends it as ``transferred`` (the agent's), counted from
   when it was asked: the caller's line leaving the room while it goes through, or after it,

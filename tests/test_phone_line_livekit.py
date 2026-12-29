@@ -1,5 +1,5 @@
 """The phone line from LiveKit Agents, on the suite's LiveKit
-(1.8.6, this repo's fakes) against a fake Evalgent. LiveKit's own events: the caller joining
+(1.9.7, this repo's fakes) against a fake Evalgent. LiveKit's own events: the caller joining
 the room and leaving it (by its disconnect reason), the room's DTMF events (a time each, never
 the digit), a SIP transfer LiveKit's API says succeeded, the session's error close, and the
 agent's code closing the session. Who ended the call goes in ``end_reason``; one

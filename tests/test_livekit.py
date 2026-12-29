@@ -1,4 +1,4 @@
-"""The SDK on LiveKit Agents 1.8.6 (this repo's LiveKit fakes) against a fake Evalgent:
+"""The SDK on LiveKit Agents 1.9.7 (this repo's LiveKit fakes) against a fake Evalgent:
 tracing through LiveKit's provider and named, the client's exporters seeing what they saw
 before, the call named by its room, the setup announced when due, the call's details
 then both sides recorded, and nothing ever raised into the agent."""
@@ -119,7 +119,7 @@ async def test_two_turn_call_traced_announced_and_uploaded(
         {"role": "tts", "vendor": "cartesia", "model": "sonic-2", "voice": "voice-123", "language": "en"},
     ]  # fmt: skip
     assert announcement["setup_id"] == fingerprint(setup)
-    assert announcement["framework_version"] == "1.8.6"
+    assert announcement["framework_version"] == "1.9.7"
     assert (announcement["build"], announcement["environment"]) == ("v14", "production")
 
     details = ingest.to("/v1/calls")[0].json()
@@ -262,7 +262,7 @@ async def test_call_details_say_which_sdk_sent_them(on: None, ingest: Ingest) ->
     sent = ingest.to("/v1/calls")[0]
     assert sent.json()["client"] == {
         "framework": "livekit",
-        "framework_version": "1.8.6",
+        "framework_version": "1.9.7",
         "sdk_version": evalgent_sdk.__version__,
         "runtime": f"python {platform.python_version()}",
     }

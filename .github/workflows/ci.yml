@@ -1,4 +1,4 @@
-# The SDK's checks. On every push: style, types, the tests (Pipecat 1.12, LiveKit Agents 1.8.6)
+# The SDK's checks. On every push: style, types, the tests (Pipecat 1.19, LiveKit Agents 1.9.7)
 # and a vulnerability audit of the runtime dependencies. The matrix, one call on each generation
 # of Pipecat's and LiveKit's API (tests/compat/run_matrix.py), runs on a release tag, when the
 # SDK's code or its dependencies change on main, and by hand; it is the slow part.
