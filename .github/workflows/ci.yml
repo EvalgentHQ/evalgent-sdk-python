@@ -41,7 +41,9 @@ jobs:
           python-version: "3.11"
       # What a customer installs: the runtime dependencies and both extras, as locked.
       - run: uv export --locked --no-dev --all-extras --no-emit-project -o audit-requirements.txt
-      - run: uvx --from "pip-audit>=2.7" pip-audit --strict --disable-pip -r audit-requirements.txt
+      # Pillow (via pipecat-ai) CVE-2026-137940 / GHSA-rr9w-vmjp-9cg9: ImageMath INT32_MIN / -1 crash, no fixed release yet.
+      # The SDK never uses Pillow or ImageMath. Check again 2027-01-12; remove this ignore once Pillow ships a fix.
+      - run: uvx --from "pip-audit>=2.7" pip-audit --strict --disable-pip --ignore-vuln CVE-2026-137940 -r audit-requirements.txt
 
   changed:
     runs-on: ubuntu-latest
