@@ -3,16 +3,7 @@
 # of Pipecat's and LiveKit's API (tests/compat/run_matrix.py), runs on a release tag, when the
 # SDK's code or its dependencies change on main, and by hand; it is the slow part.
 #
-# TODO(release): pin every third-party action to a full commit SHA, keeping the tag as a
-# comment (e.g. `uses: actions/checkout@<40-hex sha> # v4.x.y`). Not done offline because the
-# SHAs couldn't be verified. Actions to pin, here and in release.yml:
-#   - actions/checkout@v4
-#   - astral-sh/setup-uv@v6
-#   - actions/upload-artifact@v4
-#   - actions/download-artifact@v4
-#   - pypa/gh-action-pypi-publish@release/v1
-# Look each up with: gh api repos/<owner>/<repo>/git/ref/tags/<tag> --jq .object.sha
-# (dereference annotated tags), or let Dependabot / `pinact` do it.
+# Every action is pinned to a full commit, its version in a comment; Dependabot proposes updates.
 name: ci
 
 on:
@@ -30,8 +21,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           python-version: "3.11"
       - run: uv sync --locked
@@ -44,8 +35,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           python-version: "3.11"
       # What a customer installs: the runtime dependencies and both extras, as locked.
@@ -57,7 +48,7 @@ jobs:
     outputs:
       matrix: ${{ steps.decide.outputs.matrix }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 2
       - id: decide
@@ -78,7 +69,7 @@ jobs:
       pipecat: ${{ steps.list.outputs.pipecat }}
       livekit: ${{ steps.list.outputs.livekit }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - id: list
         run: |
           echo "pipecat=$(python3 tests/compat/run_matrix.py --list --framework pipecat)" >> "$GITHUB_OUTPUT"
@@ -93,8 +84,8 @@ jobs:
       matrix:
         version: ${{ fromJSON(needs.versions.outputs.pipecat) }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
       - run: python3 tests/compat/run_matrix.py --framework pipecat "${{ matrix.version }}"
 
   livekit:
@@ -106,6 +97,6 @@ jobs:
       matrix:
         version: ${{ fromJSON(needs.versions.outputs.livekit) }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
       - run: python3 tests/compat/run_matrix.py --framework livekit "${{ matrix.version }}"

@@ -1,0 +1,12 @@
+version: 2
+updates:
+  # The pinned GitHub Actions (full commit SHAs, version in a comment).
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  # The SDK's Python dependencies.
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
