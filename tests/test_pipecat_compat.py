@@ -25,8 +25,8 @@ from pipecat.pipeline.pipeline import Pipeline
 from pipecat.processors.audio.audio_buffer_processor import AudioBufferProcessor
 from pipecat.services.ai_service import AIService
 
-import evalgent_sdk
-from evalgent_sdk import _pipecat, _pipecat_compat
+import evalgent
+from evalgent import _pipecat, _pipecat_compat
 from pc_support import CALL_ID, PROMPT, build, quick, transports
 from support import AGENT, CALLER_HZ, Ingest, channels, energy
 
@@ -109,7 +109,7 @@ def test_compat_imports_on_a_pipecat_without_pipeline_worker() -> None:
         "import sys\n"
         "sys.modules['pipecat.pipeline.worker'] = None\n"
         "sys.modules['pipecat.workers.runner'] = None\n"
-        "from evalgent_sdk import _pipecat\n"
+        "from evalgent import _pipecat\n"
     )
     done = subprocess.run(  # noqa: S603 - this interpreter, this test's own code
         [sys.executable, "-c", code], capture_output=True, text=True, timeout=120, check=False
@@ -146,8 +146,8 @@ def test_compat_without_a_worker_class_init_says_no(
     monkeypatch.setitem(sys.modules, "pipecat.pipeline.task", None)
     with pytest.raises(_pipecat_compat.Unsupported):
         _pipecat_compat.detect()
-    with caplog.at_level(logging.WARNING, logger="evalgent_sdk"):
-        assert evalgent_sdk.init() is False
+    with caplog.at_level(logging.WARNING, logger="evalgent"):
+        assert evalgent.init() is False
     assert "Pipecat" in caplog.text
 
 
@@ -166,13 +166,13 @@ def test_compat_pipeline_task_workers_are_observed(
 
     found = _pipecat_compat.detect()
     monkeypatch.setattr(_pipecat_compat, "detect", lambda: replace(found, worker=PipelineTask))
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
     assert "_evalgent_original" in vars(PipelineTask)
     assert "_evalgent_original" not in vars(PipelineWorker)
     caller, output = transports()
     worker = PipelineTask(Pipeline([caller, output]), conversation_id="old-call")
     assert getattr(worker, _pipecat.CALL).id == "old-call"
-    evalgent_sdk._uninstall()  # pyright: ignore[reportPrivateUsage]
+    evalgent._uninstall()  # pyright: ignore[reportPrivateUsage]
     assert "_evalgent_original" not in vars(PipelineTask)
 
 
@@ -194,7 +194,7 @@ async def test_compat_call_recorded_before_1_5(
 ) -> None:
     """1.3 and 1.4 never recorded: the SDK starts the recorder at StartFrame, and knows it has
     stopped without the events 1.5 added (no 5 s wait at the call's end)."""
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
     began = time.monotonic()
     await quick(build(), seconds=0.6)
     assert time.monotonic() - began < 4
@@ -211,7 +211,7 @@ async def test_compat_stop_frame_before_1_5(
     recorder_before_1_5: None, settings: None, ours: InMemorySpanExporter, ingest: Ingest
 ) -> None:
     """StopFrame stops the recorder the SDK started, with its last chunk, and no wait."""
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
     began = time.monotonic()
     await quick(build(), seconds=0.4, stop=True)
     assert time.monotonic() - began < 4
@@ -236,7 +236,7 @@ async def test_compat_services_read_from_private_settings_before_1_12(
     asked: None,
 ) -> None:
     assert _pipecat_compat.detect().settings_from[0] == "_settings"
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
     await quick(build(), seconds=0.1)
     setup = ingest.to(ANNOUNCEMENTS)[0].json()["setup"]
     assert setup["prompt"] == PROMPT  # the LLM's system_instruction, in its _settings
@@ -305,10 +305,10 @@ def test_compat_each_choice_logged_once(
     caplog: pytest.LogCaptureFixture,
     choices_unlogged: None,
 ) -> None:
-    with caplog.at_level(logging.INFO, logger="evalgent_sdk"):
-        assert evalgent_sdk.init() is True
-        evalgent_sdk._uninstall()  # pyright: ignore[reportPrivateUsage]
-        assert evalgent_sdk.init() is True
+    with caplog.at_level(logging.INFO, logger="evalgent"):
+        assert evalgent.init() is True
+        evalgent._uninstall()  # pyright: ignore[reportPrivateUsage]
+        assert evalgent.init() is True
     chosen = [r.getMessage() for r in caplog.records if "evalgent: Pipecat" in r.getMessage()]
     # The worker, how calls are named, the recording, the settings, the phone line.
     assert len(chosen) == 5

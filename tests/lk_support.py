@@ -197,7 +197,7 @@ def caller(
 async def phone_call(script: Script, *, room: FakeRoom | None = None) -> None:
     """One job with a room: observed, the session started (the fake turn played), then
     ``script(ctx, session, room)``, then the job's end."""
-    from evalgent_sdk import livekit as evalgent_livekit
+    from evalgent import livekit as evalgent_livekit
 
     ctx = job()
     room = room or FakeRoom()
@@ -286,7 +286,7 @@ async def run(
 ) -> None:
     """Start the session (observed), play the caller's tone, wait for the fake turns, close the
     session, then end the job (its shutdown callbacks)."""
-    from evalgent_sdk import livekit as evalgent_livekit
+    from evalgent import livekit as evalgent_livekit
 
     if observe:
         evalgent_livekit.observe(ctx, session)

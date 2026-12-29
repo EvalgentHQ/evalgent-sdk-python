@@ -1,4 +1,4 @@
-# evalgent-sdk
+# evalgent
 
 Evalgent's Python SDK for voice agents. Add one line, and every call your Pipecat or LiveKit
 Agents voice agent takes reaches [Evalgent](https://evalgent.com) for testing and observability.
@@ -8,8 +8,8 @@ Agents voice agent takes reaches [Evalgent](https://evalgent.com) for testing an
 ## Install
 
 ```bash
-pip install "evalgent-sdk[pipecat]>=0.1.0b4"   # Pipecat
-pip install "evalgent-sdk[livekit]>=0.1.0b4"   # LiveKit Agents
+pip install "evalgent[pipecat]>=0.1.0b4"   # Pipecat
+pip install "evalgent[livekit]>=0.1.0b4"   # LiveKit Agents
 ```
 
 Python 3.11+. Pipecat 0.0.68+ or LiveKit Agents 1.2.3+.
@@ -27,18 +27,19 @@ export EVALGENT_AGENT_ID="your-agent-id"
 **Pipecat**
 
 ```python
-import evalgent_sdk
+import evalgent
 
-evalgent_sdk.init()  # once at start-up, before the pipeline is built
+evalgent.init()  # once at start-up, before the pipeline is built
 ```
 
 **LiveKit Agents**
 
 ```python
-import evalgent_sdk
-from evalgent_sdk import livekit as evalgent_livekit
+import evalgent
+from evalgent import livekit as evalgent_livekit
 
-evalgent_sdk.init()  # once at start-up
+evalgent.init()  # once at start-up
+
 
 async def entrypoint(ctx: JobContext) -> None:
     session = AgentSession(...)
@@ -49,7 +50,7 @@ async def entrypoint(ctx: JobContext) -> None:
 Check the setup:
 
 ```bash
-python -m evalgent_sdk verify
+python -m evalgent verify
 ```
 
 ## What it sends

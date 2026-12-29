@@ -13,8 +13,8 @@ from opentelemetry.sdk.trace.export import SpanExporter
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from pytest_httpx import HTTPXMock
 
-import evalgent_sdk
-from evalgent_sdk import _client, _config, _tracing
+import evalgent
+from evalgent import _client, _config, _tracing
 from support import AGENT, INGEST, KEY, Ingest, reset_otel
 
 _ENV = (
@@ -47,7 +47,7 @@ def clean(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[None]:
     monkeypatch.setattr(_client, "_BACKOFF_S", 0.01)
     # The start-up signal only where a test asks for it (the `started` fixture): the
     # other tests count what the SDK sends.
-    monkeypatch.setattr(evalgent_sdk, "_send_started", _no_start_up_signal)
+    monkeypatch.setattr(evalgent, "_send_started", _no_start_up_signal)
     monkeypatch.setattr("tempfile.tempdir", str(tmp_path))
     reset_otel()
     saved: tuple[Any, Any] | None = None
@@ -62,7 +62,7 @@ def clean(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[None]:
         tracer._tracer_provider = trace.get_tracer_provider()
         tracer._tracer = trace.get_tracer("livekit-agents")
     yield
-    evalgent_sdk._uninstall()  # pyright: ignore[reportPrivateUsage]
+    evalgent._uninstall()  # pyright: ignore[reportPrivateUsage]
     reset_otel()
     if "livekit.agents.telemetry" in sys.modules:
         from livekit.agents.telemetry import traces
@@ -70,8 +70,8 @@ def clean(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[None]:
         tracer = traces.tracer
         if saved is not None:
             tracer._tracer_provider, tracer._tracer = saved
-    if "evalgent_sdk.livekit" in sys.modules:
-        from evalgent_sdk import livekit
+    if "evalgent.livekit" in sys.modules:
+        from evalgent import livekit
 
         livekit._announcers.clear()  # pyright: ignore[reportPrivateUsage]
 
@@ -80,13 +80,13 @@ def _no_start_up_signal(_state: object, _framework: object) -> None:
     return None
 
 
-SEND_STARTED = evalgent_sdk._send_started  # pyright: ignore[reportPrivateUsage]
+SEND_STARTED = evalgent._send_started  # pyright: ignore[reportPrivateUsage]
 
 
 @pytest.fixture
 def started(monkeypatch: pytest.MonkeyPatch) -> None:
     """The start-up signal on, as init() sends it."""
-    monkeypatch.setattr(evalgent_sdk, "_send_started", SEND_STARTED)
+    monkeypatch.setattr(evalgent, "_send_started", SEND_STARTED)
 
 
 @pytest.fixture

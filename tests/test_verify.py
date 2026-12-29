@@ -1,4 +1,4 @@
-"""``python -m evalgent_sdk verify``: each check passes or fails with a fix, the key is never
+"""``python -m evalgent verify``: each check passes or fails with a fix, the key is never
 printed, at most one request is made (the start-up signal, never retried), and the exit code
 is 0 only when every check passes."""
 
@@ -11,9 +11,9 @@ import httpx
 import pytest
 from pytest_httpx import HTTPXMock
 
-import evalgent_sdk
-from evalgent_sdk import __main__ as cli
-from evalgent_sdk import _verify
+import evalgent
+from evalgent import __main__ as cli
+from evalgent import _verify
 from support import AGENT, KEY
 
 REMOTE = "https://ingest.example.com"
@@ -72,8 +72,8 @@ def test_success(httpx_mock: HTTPXMock) -> None:
 
 
 def test_package_exports_verify() -> None:
-    assert evalgent_sdk.verify is _verify.verify
-    assert evalgent_sdk.VerifyResult is _verify.VerifyResult
+    assert evalgent.verify is _verify.verify
+    assert evalgent.VerifyResult is _verify.VerifyResult
 
 
 def test_missing_key_makes_no_request(httpx_mock: HTTPXMock) -> None:

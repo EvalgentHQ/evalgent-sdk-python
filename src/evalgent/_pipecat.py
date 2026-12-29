@@ -1,4 +1,4 @@
-"""Pipecat: every pipeline worker that runs a call, built after ``evalgent_sdk.init()``, is
+"""Pipecat: every pipeline worker that runs a call, built after ``evalgent.init()``, is
 observed, on every Pipecat 1.x: what differs between versions is found at ``init()``
 (``_pipecat_compat``).
 
@@ -56,21 +56,21 @@ from pipecat.processors.frame_processor import FrameDirection
 from pipecat.transports.base_input import BaseInputTransport
 from pipecat.transports.base_output import BaseOutputTransport
 
-from evalgent_sdk import _agent, _calls, _consent, _phone, _pipecat_compat
-from evalgent_sdk._background import Background
-from evalgent_sdk._calls import Announcer
-from evalgent_sdk._client import Client
-from evalgent_sdk._config import Config
-from evalgent_sdk._pipecat_compat import Pipecat, RecorderStart
-from evalgent_sdk._setup import Role, Service, Setup, Tool
-from evalgent_sdk._tracing import ROUTE, Route, Tracing
+from evalgent import _agent, _calls, _consent, _phone, _pipecat_compat
+from evalgent._background import Background
+from evalgent._calls import Announcer
+from evalgent._client import Client
+from evalgent._config import Config
+from evalgent._pipecat_compat import Pipecat, RecorderStart
+from evalgent._setup import Role, Service, Setup, Tool
+from evalgent._tracing import ROUTE, Route, Tracing
 
 if TYPE_CHECKING:
     from pipecat.observers.base_observer import FramePushed
 
 __all__ = ["Observed", "install", "read_setup", "uninstall"]
 
-log = logging.getLogger("evalgent_sdk")
+log = logging.getLogger("evalgent")
 
 _CHUNK_BYTES: Final = 1024 * 1024  # the recorder hands over each side's audio every ~1 MB
 _STOP_WAIT_S: Final = 5.0  # for the recorder's last chunk after the call ends

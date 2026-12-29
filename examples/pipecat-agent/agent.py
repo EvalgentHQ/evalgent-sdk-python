@@ -30,11 +30,11 @@ from pipecat.services.openai.tts import OpenAITTSService
 from pipecat.transports.base_transport import BaseTransport, TransportParams
 from pipecat.workers.runner import WorkerRunner
 
-import evalgent_sdk
+import evalgent
 
 # Evalgent: once at start-up, before any pipeline worker is built. Each worker then gets
 # tracing named by its call, a recording of both sides, and the setup announced.
-evalgent_sdk.init()
+evalgent.init()
 
 INSTRUCTIONS = "You are a helpful voice assistant. Keep answers short."
 

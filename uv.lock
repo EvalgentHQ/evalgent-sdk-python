@@ -596,7 +596,7 @@ wheels = [
 ]
 
 [[package]]
-name = "evalgent-sdk"
+name = "evalgent"
 version = "0.1.0b4"
 source = { editable = "." }
 dependencies = [

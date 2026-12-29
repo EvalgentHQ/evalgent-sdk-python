@@ -18,12 +18,12 @@ from urllib.parse import quote, urlsplit
 
 import httpx
 
-from evalgent_sdk._config import Config
-from evalgent_sdk._version import __version__
+from evalgent._config import Config
+from evalgent._version import __version__
 
 __all__ = ["CHANNEL_MAP", "FORMATS", "Client", "Format"]
 
-log = logging.getLogger("evalgent_sdk")
+log = logging.getLogger("evalgent")
 
 _TRIES: Final = 3
 _BACKOFF_S = 1.0  # doubled after each try
@@ -98,7 +98,7 @@ class Client:
             base_url=self._config.ingest_url,
             headers={
                 "authorization": f"Bearer {self._config.api_key}",
-                "user-agent": f"evalgent-sdk/{__version__}",
+                "user-agent": f"evalgent/{__version__}",
             },
             timeout=self._config.timeout_s,
         )

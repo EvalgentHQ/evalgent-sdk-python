@@ -16,8 +16,8 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from opentelemetry.sdk.trace.sampling import TraceIdRatioBased
 from opentelemetry.trace import ProxyTracerProvider
 
-import evalgent_sdk
-from evalgent_sdk._pipecat import as_worker
+import evalgent
+from evalgent._pipecat import as_worker
 from pc_support import build, quick
 from support import AGENT, Ingest, OpaqueProvider, WrappingProvider
 
@@ -58,11 +58,11 @@ def test_tracing_forced_on_reaches_only_evalgent(
 ) -> None:
     """The client didn't turn Pipecat's tracing on, so its exporters see nothing new."""
     provider, theirs = _clients_provider()
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
     worker = build()  # no enable_tracing from the client
     assert worker.turn_trace_observer is not None  # tracing on for Evalgent
     _spans(worker)
-    assert evalgent_sdk.flush() is True
+    assert evalgent.flush() is True
     assert trace.get_tracer_provider() is provider  # never replaced
     assert _names(theirs) == ["charge"]  # only the client's own span, as before
     assert _names(ours) == ["llm", "turn"]
@@ -77,10 +77,10 @@ def test_tracing_the_clients_own_reaches_both(settings: None, ours: InMemorySpan
     """The client turned tracing on: its exporters keep getting Pipecat's spans, and Evalgent
     gets them too (only Pipecat's)."""
     provider, theirs = _clients_provider()
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
     worker = build(client_traces=True)
     _spans(worker)
-    evalgent_sdk.flush()
+    evalgent.flush()
     assert trace.get_tracer_provider() is provider
     assert _names(theirs) == ["charge", "llm", "turn"]
     assert _names(ours) == ["llm", "turn"]
@@ -91,10 +91,10 @@ def test_tracing_names_build_and_environment(
 ) -> None:
     monkeypatch.setenv("EVALGENT_BUILD", "v14")
     monkeypatch.setenv("ENVIRONMENT", "development")  # Pipecat's: staging
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
     worker = build()
     _spans(worker)
-    evalgent_sdk.flush()
+    evalgent.flush()
     for span in ours.get_finished_spans():
         attributes = dict(span.attributes or {})
         assert attributes["evalgent.agent_version"] == "v14"
@@ -104,10 +104,10 @@ def test_tracing_names_build_and_environment(
 def test_tracing_no_provider_none_set(settings: None, ours: InMemorySpanExporter) -> None:
     """With no provider anywhere, the SDK's own one carries Pipecat's spans; the global one
     stays unset for the client."""
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
     worker = build()
     _spans(worker)
-    evalgent_sdk.flush()
+    evalgent.flush()
     assert isinstance(trace.get_tracer_provider(), ProxyTracerProvider)
     assert _names(ours) == ["llm", "turn"]
 
@@ -117,7 +117,7 @@ def test_tracing_set_up_after_init_is_the_clients(
 ) -> None:
     """Pipecat's setup_tracing() after init() (before the first worker) sets the client's
     provider as it always did; tracing turned on by the client then reaches both."""
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
     theirs = InMemorySpanExporter()
     assert _setup_tracing()(service_name="acme-agent", exporter=theirs) is True
     provider = trace.get_tracer_provider()
@@ -125,7 +125,7 @@ def test_tracing_set_up_after_init_is_the_clients(
     worker = build(client_traces=True)
     _spans(worker)
     provider.force_flush()
-    evalgent_sdk.flush()
+    evalgent.flush()
     assert _names(theirs) == ["charge", "llm", "turn"]
     assert _names(ours) == ["llm", "turn"]
 
@@ -136,11 +136,11 @@ def test_tracing_pipecat_setup_before_init(settings: None, ours: InMemorySpanExp
     _setup_tracing()(service_name="acme-agent", exporter=theirs)
     provider = trace.get_tracer_provider()
     assert isinstance(provider, TracerProvider)
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
     worker = build(client_traces=True)
     _spans(worker)
     provider.force_flush()
-    evalgent_sdk.flush()
+    evalgent.flush()
     assert trace.get_tracer_provider() is provider
     assert _names(theirs) == ["charge", "llm", "turn"]
     assert _names(ours) == ["llm", "turn"]
@@ -151,19 +151,19 @@ def test_tracing_sampler_warns(
 ) -> None:
     """A provider that samples spans out keeps them from Evalgent too: say so."""
     _clients_provider(sampler=TraceIdRatioBased(0.1))
-    assert evalgent_sdk.init() is True
-    with caplog.at_level(logging.WARNING, logger="evalgent_sdk"):
+    assert evalgent.init() is True
+    with caplog.at_level(logging.WARNING, logger="evalgent"):
         worker = build(client_traces=True)
         _spans(worker)
     assert caplog.text.count("samples spans") == 1  # once, not per span
 
 
 def test_flush_sends_the_spans_held_back(settings: None, ours: InMemorySpanExporter) -> None:
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
     with as_worker(build()):
         trace.get_tracer("pipecat").start_span("tts").end()
     assert ours.get_finished_spans() == ()  # batched
-    assert evalgent_sdk.flush() is True
+    assert evalgent.flush() is True
     assert _names(ours) == ["tts"]
 
 
@@ -182,12 +182,12 @@ async def test_tracing_decided_per_worker(
     worker's did: a later call with the client's tracing on reaches the client's exporters,
     and one without it doesn't."""
     _, theirs = _clients_provider()
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
     first = build(conversation_id="c-off")  # the client's tracing off for this call
     second = build(client_traces=True, conversation_id="c-on")
     await quick(second, seconds=0.1)
     await quick(first, seconds=0.1)
-    evalgent_sdk.flush()
+    evalgent.flush()
     assert _conversations(theirs) == {"c-on"}
     assert _conversations(ours) == {"c-on", "c-off"}
 
@@ -198,10 +198,10 @@ def test_tracing_outside_an_observed_worker_is_the_clients(
     """A Pipecat span made outside any observed worker (one the SDK didn't
     observe) goes to the client's provider, as without the SDK."""
     _, theirs = _clients_provider()
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
     build()  # an observed worker: the routing is in place
     trace.get_tracer("pipecat").start_span("elsewhere").end()
-    evalgent_sdk.flush()
+    evalgent.flush()
     assert _names(theirs) == ["elsewhere"]
     assert _names(ours) == []
 
@@ -219,12 +219,12 @@ def test_tracing_a_non_sdk_provider_keeps_its_spans(
     inner = TracerProvider()
     inner.add_span_processor(SimpleSpanProcessor(theirs))
     trace.set_tracer_provider(wrapper(inner))
-    assert evalgent_sdk.init() is True
-    with caplog.at_level(logging.WARNING, logger="evalgent_sdk"):
+    assert evalgent.init() is True
+    with caplog.at_level(logging.WARNING, logger="evalgent"):
         worker = build(client_traces=True)
         _spans(worker)
         _spans(worker)
-    evalgent_sdk.flush()
+    evalgent.flush()
     assert _names(theirs) == ["charge", "charge", "llm", "llm", "turn", "turn"]
     if wrapper is WrappingProvider:
         assert _names(ours) == ["llm", "llm", "turn", "turn"]

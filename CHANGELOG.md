@@ -1,9 +1,14 @@
 # Changelog
 
-Each release is on PyPI as `evalgent-sdk`; pin one with `evalgent-sdk==VERSION` (README).
+Each release is on PyPI as `evalgent`; pin one with `evalgent==VERSION` (README).
 
 ## Unreleased
 
+- **Renamed to `evalgent`**: install with `pip install evalgent` (extras unchanged:
+  `evalgent[pipecat]`, `evalgent[livekit]`) and `import evalgent` (`from evalgent import
+  livekit`, `python -m evalgent verify`). The betas up to 0.1.0b4 were `evalgent-sdk` /
+  `import evalgent_sdk`; replace both. The logger, the tracer's name and the user agent are now
+  `evalgent` too.
 - Tested with Pipecat 1.19 and LiveKit Agents 1.9.7 (the test suite's versions, and the newest
   in the compatibility matrix). Supported ranges are unchanged.
 - **With OpenTelemetry 1.45.3 or newer, Evalgent's exporter again takes none of your
@@ -19,7 +24,7 @@ Each release is on PyPI as `evalgent-sdk`; pin one with `evalgent-sdk==VERSION` 
   turns the SDK off entirely; `capture_content=False` strips transcripts, LLM messages, prompts
   and tool arguments from the spans Evalgent gets; `redact=` a function to mask or drop any
   attribute; `trace=False` sends no spans; `defer_upload=True` with
-  `evalgent_sdk.upload_recording(call)` uploads a recording only after consent (else deleted
+  `evalgent.upload_recording(call)` uploads a recording only after consent (else deleted
   after `defer_timeout_s`), plus `discard_recording(call)` and `abort_recording(call)`. A
   Pipecat worker built with `enable_tracing=False` keeps it, and the SDK joins a tracer provider
   already set instead of replacing it.
@@ -28,9 +33,9 @@ Each release is on PyPI as `evalgent-sdk`; pin one with `evalgent-sdk==VERSION` 
   `evalgent.privacy.redacted_keys` (the names, never the values, of the attributes `redact`
   dropped or changed) and `evalgent.privacy.recording="off_by_customer"` (`record=False`), so
   Observe shows "withheld (your SDK settings)" instead of "needs ...".
-- **`python -m evalgent_sdk verify`** (README, Check your setup): checks the switches, the key,
+- **`python -m evalgent verify`** (README, Check your setup): checks the switches, the key,
   the ingest address, the connection, the agent's ID and the framework, each with a fix; also
-  `evalgent_sdk.verify()` in code. Switched off, it says so and sends nothing.
+  `evalgent.verify()` in code. Switched off, it says so and sends nothing.
 - Recording upload links must be https; any other is refused.
 - `requests` 2.32.4 or newer (security fixes).
 
@@ -38,7 +43,7 @@ Each release is on PyPI as `evalgent-sdk`; pin one with `evalgent-sdk==VERSION` 
 
 - **The SDK finds Evalgent's US region by itself**: its built-in address is now
   `https://ingest.evalgent.com`, so in production there's no address to set.
-- **Each call can name its agent**: `with evalgent_sdk.agent(agent_id):` around
+- **Each call can name its agent**: `with evalgent.agent(agent_id):` around
   building a Pipecat worker, or `observe(ctx, session, agent_id=...)` on LiveKit. One service can
   run many agents; every call's spans, details, recording, phone line and setup carry its own.
 - Without one, a call's agent is the service's (`EVALGENT_AGENT_ID`), then LiveKit's dispatched
@@ -56,7 +61,7 @@ Each release is on PyPI as `evalgent-sdk`; pin one with `evalgent-sdk==VERSION` 
 The first beta, for the testing phase.
 
 - Pipecat 0.0.55 and newer (traces from 0.0.68) and LiveKit Agents 1.2.3 and newer.
-- One line at start-up (`evalgent_sdk.init()`), and for LiveKit one per job
+- One line at start-up (`evalgent.init()`), and for LiveKit one per job
   (`evalgent_livekit.observe(ctx, session)`): each call's traces, both sides of its audio, the
   agent's setup, how the call ended and the phone line reach Evalgent.
 - Settings from the environment: `EVALGENT_API_KEY` (the one needed), `EVALGENT_AGENT_ID`,

@@ -16,10 +16,10 @@ from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-import evalgent_sdk
-from evalgent_sdk import _config, _pipecat, _privacy
-from evalgent_sdk._pipecat import as_worker
-from evalgent_sdk._setup import Setup, Tool
+import evalgent
+from evalgent import _config, _pipecat, _privacy
+from evalgent._pipecat import as_worker
+from evalgent._setup import Setup, Tool
 from lk_support import ROOM_SID, WeatherAgent, job, one_turn, phone_call, run, session_for
 from pc_support import CALL_ID, PROMPT, build, quick
 from support import AGENT, KEY, Ingest
@@ -89,17 +89,17 @@ async def test_privacy_kill_switch_is_a_no_op(
     tmp_path: Path,
     how: str,
 ) -> None:
-    caplog.set_level(logging.DEBUG, logger="evalgent_sdk")
+    caplog.set_level(logging.DEBUG, logger="evalgent")
     worker_class: Any = _pipecat_worker_class()
     before = worker_class.__init__
     if how == "env":
         monkeypatch.setenv("EVALGENT_ENABLED", "false")
-        assert evalgent_sdk.init() is False
+        assert evalgent.init() is False
     else:
-        assert evalgent_sdk.init(enabled=False) is False
-    assert evalgent_sdk._state is None  # pyright: ignore[reportPrivateUsage]
+        assert evalgent.init(enabled=False) is False
+    assert evalgent._state is None  # pyright: ignore[reportPrivateUsage]
     assert worker_class.__init__ is before  # nothing patched
-    assert not any(t.name == "evalgent-sdk" for t in threading.enumerate())
+    assert not any(t.name == "evalgent" for t in threading.enumerate())
     worker = build()
     assert getattr(worker, _pipecat.CALL, None) is None
     assert worker.turn_trace_observer is None  # Pipecat's tracing left as the client gave it
@@ -107,16 +107,16 @@ async def test_privacy_kill_switch_is_a_no_op(
     assert ingest.sent == []  # nothing sent
     assert ours.get_finished_spans() == ()
     assert _leftovers(tmp_path) == []
-    records = [r for r in caplog.records if r.name == "evalgent_sdk"]
+    records = [r for r in caplog.records if r.name == "evalgent"]
     assert [(r.levelno, "disabled" in r.getMessage()) for r in records] == [(logging.INFO, True)]
 
 
 async def test_privacy_kill_switch_livekit_observe_is_quiet(
     settings: None, ingest: Ingest, caplog: pytest.LogCaptureFixture
 ) -> None:
-    from evalgent_sdk import livekit as evalgent_livekit
+    from evalgent import livekit as evalgent_livekit
 
-    assert evalgent_sdk.init(enabled=False) is False
+    assert evalgent.init(enabled=False) is False
     caplog.clear()
     assert evalgent_livekit.observe(job(), session_for(one_turn())) is False
     assert [r for r in caplog.records if r.levelno >= logging.WARNING] == []
@@ -127,14 +127,14 @@ def test_privacy_kill_switch_malformed_stays_off(
     settings: None, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     monkeypatch.setenv("EVALGENT_ENABLED", "maybe")
-    assert evalgent_sdk.init() is False
+    assert evalgent.init() is False
     assert "EVALGENT_ENABLED is true or false" in caplog.text
-    assert evalgent_sdk._state is None  # pyright: ignore[reportPrivateUsage]
+    assert evalgent._state is None  # pyright: ignore[reportPrivateUsage]
 
 
 def test_privacy_enabled_true_starts(settings: None, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("EVALGENT_ENABLED", "true")
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
 
 
 def _pipecat_worker_class() -> type:
@@ -242,10 +242,10 @@ def test_privacy_capture_content_false_strips_evalgents_copy_only(
     Evalgent's copy has no content, its measurements and events kept, the provider not
     replaced."""
     provider, theirs = _clients_provider()
-    assert evalgent_sdk.init(capture_content=False) is True
+    assert evalgent.init(capture_content=False) is True
     worker = build(client_traces=True)
     _llm_span(worker)
-    assert evalgent_sdk.flush() is True
+    assert evalgent.flush() is True
     assert trace.get_tracer_provider() is provider  # joined, never replaced
     assert _attributes(theirs, "llm").items() >= {**CONTENT, **KEPT}.items()
     sent = _attributes(ours, "llm")
@@ -261,9 +261,9 @@ def test_privacy_capture_content_false_strips_evalgents_copy_only(
 def test_privacy_capture_content_true_sends_content(
     settings: None, ours: InMemorySpanExporter
 ) -> None:
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
     _llm_span(build())
-    evalgent_sdk.flush()
+    evalgent.flush()
     assert _attributes(ours, "llm").items() >= CONTENT.items()
 
 
@@ -274,9 +274,9 @@ async def test_privacy_capture_content_false_on_a_real_pipecat_call(
     model, token counts and timings do."""
     from pc_support import one_turn as pc_one_turn
 
-    assert evalgent_sdk.init(capture_content=False) is True
+    assert evalgent.init(capture_content=False) is True
     await pc_one_turn(build())
-    evalgent_sdk.flush()
+    evalgent.flush()
     spans = ours.get_finished_spans()
     assert {"turn", "llm", "tts", "stt"} <= {s.name for s in spans}
     for span in spans:
@@ -290,9 +290,9 @@ async def test_privacy_capture_content_false_on_a_real_pipecat_call(
 async def test_privacy_capture_content_false_on_livekit(
     settings: None, ours: InMemorySpanExporter, ingest: Ingest
 ) -> None:
-    assert evalgent_sdk.init(capture_content=False) is True
+    assert evalgent.init(capture_content=False) is True
     await run(job(), session_for(one_turn()), WeatherAgent())
-    evalgent_sdk.flush()
+    evalgent.flush()
     spans = ours.get_finished_spans()
     assert spans
     for span in spans:
@@ -317,9 +317,9 @@ def test_privacy_redact_hook_on_every_attribute(settings: None, ours: InMemorySp
             return None  # dropped
         return value
 
-    assert evalgent_sdk.init(redact=redact) is True
+    assert evalgent.init(redact=redact) is True
     _llm_span(build())
-    evalgent_sdk.flush()
+    evalgent.flush()
     sent = _attributes(ours, "llm")
     assert sent["transcript"] == "[redacted]"
     assert "tool.arguments" not in sent
@@ -339,10 +339,10 @@ def test_privacy_redact_hook_failing_drops_and_warns_once(
             return {"not": "an attribute value"}
         return value
 
-    assert evalgent_sdk.init(redact=redact) is True
+    assert evalgent.init(redact=redact) is True
     _llm_span(build())
     _llm_span(build())
-    assert evalgent_sdk.flush() is True  # the export went: nothing raised
+    assert evalgent.flush() is True  # the export went: nothing raised
     for span in ours.get_finished_spans():
         attributes = dict(span.attributes or {})
         assert not {"transcript", "output", "text"} & set(attributes)
@@ -362,9 +362,9 @@ def test_privacy_redact_hook_with_capture_content_false_sees_no_content(
         seen.append(name)
         return value
 
-    assert evalgent_sdk.init(redact=redact, capture_content=False) is True
+    assert evalgent.init(redact=redact, capture_content=False) is True
     _llm_span(build())
-    evalgent_sdk.flush()
+    evalgent.flush()
     assert not set(CONTENT) & set(seen)
 
 
@@ -382,9 +382,9 @@ def test_privacy_marker_content_withheld(settings: None, ours: InMemorySpanExpor
     """capture_content=False: every span Evalgent gets says its content was withheld, the
     client's own exporters see no marker."""
     _provider, theirs = _clients_provider()
-    assert evalgent_sdk.init(capture_content=False) is True
+    assert evalgent.init(capture_content=False) is True
     _llm_span(build(client_traces=True))
-    evalgent_sdk.flush()
+    evalgent.flush()
     sent = _attributes(ours, "llm")
     assert sent[_privacy.CONTENT_WITHHELD] is True
     assert _privacy.REDACTED not in sent
@@ -403,9 +403,9 @@ def test_privacy_marker_redacted_names_only(settings: None, ours: InMemorySpanEx
             return None
         return value
 
-    assert evalgent_sdk.init(redact=redact) is True
+    assert evalgent.init(redact=redact) is True
     _llm_span(build())
-    evalgent_sdk.flush()
+    evalgent.flush()
     sent = _attributes(ours, "llm")
     assert sent[_privacy.REDACTED] is True
     assert sent[_privacy.REDACTED_KEYS] == ("output", "tool.arguments", "transcript")
@@ -419,9 +419,9 @@ def test_privacy_marker_redact_that_changes_nothing_marks_nothing(
     def keep(_name: str, value: Any) -> Any:
         return value
 
-    assert evalgent_sdk.init(redact=keep) is True
+    assert evalgent.init(redact=keep) is True
     _llm_span(build())
-    evalgent_sdk.flush()
+    evalgent.flush()
     assert not set(MARKERS) & set(_attributes(ours, "llm"))
 
 
@@ -453,9 +453,9 @@ def test_privacy_marker_redacted_keys_capped() -> None:
 
 def test_privacy_marker_recording_off(settings: None, ours: InMemorySpanExporter) -> None:
     """record=False: the spans say the recording is off by the customer's choice."""
-    assert evalgent_sdk.init(record=False) is True
+    assert evalgent.init(record=False) is True
     _llm_span(build())
-    evalgent_sdk.flush()
+    evalgent.flush()
     sent = _attributes(ours, "llm")
     assert sent[_privacy.RECORDING] == _privacy.RECORDING_OFF
     assert sent["transcript"] == CONTENT["transcript"]  # content still goes
@@ -463,9 +463,9 @@ def test_privacy_marker_recording_off(settings: None, ours: InMemorySpanExporter
 
 
 def test_privacy_no_marker_by_default(settings: None, ours: InMemorySpanExporter) -> None:
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
     _llm_span(build())
-    evalgent_sdk.flush()
+    evalgent.flush()
     assert not set(MARKERS) & set(_attributes(ours, "llm"))
     assert _privacy.Filter(_config_with(record=_yes)).active is False
 
@@ -506,7 +506,7 @@ async def test_privacy_redact_on_a_pipecat_announcement(
     def redact(name: str, value: Any) -> Any:
         return "[prompt]" if name == "setup.prompt" else value
 
-    assert evalgent_sdk.init(redact=redact) is True
+    assert evalgent.init(redact=redact) is True
     await quick(build())
     announcement = next(s for s in ingest.sent if s.path.endswith("/announcements")).json()
     details = ingest.to("/v1/calls")[0].json()
@@ -521,11 +521,11 @@ async def test_privacy_redact_on_a_pipecat_announcement(
 async def test_privacy_trace_false_sends_no_spans_and_leaves_pipecat_alone(
     settings: None, ours: InMemorySpanExporter, ingest: Ingest
 ) -> None:
-    assert evalgent_sdk.init(trace=False) is True
+    assert evalgent.init(trace=False) is True
     worker = build()
     assert worker.turn_trace_observer is None  # not turned on
     await quick(worker)
-    evalgent_sdk.flush()
+    evalgent.flush()
     assert ours.get_finished_spans() == ()  # not even the phone line
     assert ingest.to("/v1/calls")  # the call's details and recording still go
     assert ingest.to(RECORDING)
@@ -535,11 +535,11 @@ def test_privacy_trace_false_keeps_the_clients_own_tracing(
     settings: None, ours: InMemorySpanExporter
 ) -> None:
     _provider, theirs = _clients_provider()
-    assert evalgent_sdk.init(trace=False) is True
+    assert evalgent.init(trace=False) is True
     worker = build(client_traces=True)
     assert worker.turn_trace_observer is not None
     _llm_span(worker)
-    evalgent_sdk.flush()
+    evalgent.flush()
     assert [s.name for s in theirs.get_finished_spans()] == ["llm"]
     assert ours.get_finished_spans() == ()
 
@@ -550,13 +550,13 @@ async def test_privacy_clients_enable_tracing_false_is_kept(
     ingest: Ingest,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    caplog.set_level(logging.INFO, logger="evalgent_sdk")
-    assert evalgent_sdk.init() is True
+    caplog.set_level(logging.INFO, logger="evalgent")
+    assert evalgent.init() is True
     worker = build(enable_tracing=False)
     assert worker.turn_trace_observer is None  # the client's choice, not overridden
     assert "enable_tracing=False given" in caplog.text
     await quick(worker)
-    evalgent_sdk.flush()
+    evalgent.flush()
     assert {s.name for s in ours.get_finished_spans()} <= {"evalgent.phone_line"}
     assert ingest.to("/v1/calls")
 
@@ -564,9 +564,9 @@ async def test_privacy_clients_enable_tracing_false_is_kept(
 async def test_privacy_trace_false_on_livekit(
     settings: None, ours: InMemorySpanExporter, ingest: Ingest
 ) -> None:
-    assert evalgent_sdk.init(trace=False) is True
+    assert evalgent.init(trace=False) is True
     await run(job(), session_for(one_turn()), WeatherAgent())
-    evalgent_sdk.flush()
+    evalgent.flush()
     assert ours.get_finished_spans() == ()
     assert ingest.to("/v1/calls")
 
@@ -581,10 +581,10 @@ async def test_privacy_defer_upload_without_consent_discards(
     tmp_path: Path,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    caplog.set_level(logging.INFO, logger="evalgent_sdk")
-    assert evalgent_sdk.init(defer_upload=True, defer_timeout_s=0.3) is True
+    caplog.set_level(logging.INFO, logger="evalgent")
+    assert evalgent.init(defer_upload=True, defer_timeout_s=0.3) is True
     await quick(build())
-    assert evalgent_sdk.flush(5) is True
+    assert evalgent.flush(5) is True
     assert ingest.to("/v1/calls")  # the details aren't held up
     assert ingest.to(RECORDING) == []  # never uploaded without consent
     assert _leftovers(tmp_path) == []  # and deleted
@@ -594,11 +594,11 @@ async def test_privacy_defer_upload_without_consent_discards(
 async def test_privacy_defer_upload_with_consent_during_the_call(
     settings: None, ours: InMemorySpanExporter, ingest: Ingest, tmp_path: Path
 ) -> None:
-    assert evalgent_sdk.init(defer_upload=True, defer_timeout_s=5) is True
+    assert evalgent.init(defer_upload=True, defer_timeout_s=5) is True
     worker = build()
-    assert evalgent_sdk.upload_recording(worker) is True  # by its handle
+    assert evalgent.upload_recording(worker) is True  # by its handle
     await quick(worker)
-    assert evalgent_sdk.flush(5) is True
+    assert evalgent.flush(5) is True
     assert len(ingest.to(RECORDING)) == 1
     assert _leftovers(tmp_path) == []
 
@@ -606,11 +606,11 @@ async def test_privacy_defer_upload_with_consent_during_the_call(
 async def test_privacy_defer_upload_with_consent_after_the_call(
     settings: None, ours: InMemorySpanExporter, ingest: Ingest, tmp_path: Path
 ) -> None:
-    assert evalgent_sdk.init(defer_upload=True, defer_timeout_s=5, end_wait_s=0) is True
+    assert evalgent.init(defer_upload=True, defer_timeout_s=5, end_wait_s=0) is True
     await quick(build())
     assert ingest.to(RECORDING) == []  # waiting for consent
-    assert evalgent_sdk.upload_recording(CALL_ID) is True  # by its ID
-    assert evalgent_sdk.flush(5) is True
+    assert evalgent.upload_recording(CALL_ID) is True  # by its ID
+    assert evalgent.flush(5) is True
     assert len(ingest.to(RECORDING)) == 1
     assert _leftovers(tmp_path) == []
 
@@ -618,10 +618,10 @@ async def test_privacy_defer_upload_with_consent_after_the_call(
 async def test_privacy_defer_upload_discarded_after_the_call(
     settings: None, ours: InMemorySpanExporter, ingest: Ingest, tmp_path: Path
 ) -> None:
-    assert evalgent_sdk.init(defer_upload=True, defer_timeout_s=5, end_wait_s=0) is True
+    assert evalgent.init(defer_upload=True, defer_timeout_s=5, end_wait_s=0) is True
     await quick(build())
-    assert evalgent_sdk.discard_recording(CALL_ID) is True
-    assert evalgent_sdk.flush(5) is True
+    assert evalgent.discard_recording(CALL_ID) is True
+    assert evalgent.flush(5) is True
     assert ingest.to(RECORDING) == []
     assert _leftovers(tmp_path) == []
 
@@ -629,12 +629,12 @@ async def test_privacy_defer_upload_discarded_after_the_call(
 async def test_privacy_discard_recording_without_defer(
     settings: None, ours: InMemorySpanExporter, ingest: Ingest, tmp_path: Path
 ) -> None:
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
     worker = build()
-    assert evalgent_sdk.discard_recording(worker) is True
-    assert evalgent_sdk.upload_recording(worker) is False  # a discard is final
+    assert evalgent.discard_recording(worker) is True
+    assert evalgent.upload_recording(worker) is False  # a discard is final
     await quick(worker)
-    evalgent_sdk.flush(5)
+    evalgent.flush(5)
     assert ingest.to("/v1/calls")
     assert ingest.to(RECORDING) == []
     assert _leftovers(tmp_path) == []
@@ -648,7 +648,7 @@ async def test_privacy_abort_recording_mid_call(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(_pipecat, "_CHUNK_BYTES", 4096)  # written as the call goes
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
     worker = build()
     seen: list[list[Path]] = []
 
@@ -656,33 +656,33 @@ async def test_privacy_abort_recording_mid_call(
         async with asyncio.timeout(10):
             while not _leftovers(tmp_path):  # noqa: ASYNC110 - a file, not an event
                 await asyncio.sleep(0.02)
-        assert evalgent_sdk.abort_recording(CALL_ID) is True  # by its ID, from the agent's loop
-        assert evalgent_sdk.upload_recording(worker) is False  # an abort is final
+        assert evalgent.abort_recording(CALL_ID) is True  # by its ID, from the agent's loop
+        assert evalgent.upload_recording(worker) is False  # an abort is final
         await asyncio.sleep(0.1)
         seen.append(_leftovers(tmp_path))
 
     task = asyncio.ensure_future(abort_soon())
     await quick(worker, seconds=1.5)
     await task
-    evalgent_sdk.flush(5)
+    evalgent.flush(5)
     assert seen == [[]]  # deleted mid-call, nothing more written
     assert ingest.to("/v1/calls")  # the call is still observed
     assert ingest.to(RECORDING) == []
 
 
 def test_privacy_consent_for_an_unknown_handle(settings: None) -> None:
-    assert evalgent_sdk.init() is True
-    assert evalgent_sdk.upload_recording(object()) is False
-    assert evalgent_sdk.discard_recording("") is False
-    assert evalgent_sdk.abort_recording(None) is False
+    assert evalgent.init() is True
+    assert evalgent.upload_recording(object()) is False
+    assert evalgent.discard_recording("") is False
+    assert evalgent.abort_recording(None) is False
 
 
 async def test_privacy_livekit_defer_upload_without_consent_discards(
     settings: None, ours: InMemorySpanExporter, ingest: Ingest, tmp_path: Path
 ) -> None:
-    assert evalgent_sdk.init(defer_upload=True, defer_timeout_s=0.3) is True
+    assert evalgent.init(defer_upload=True, defer_timeout_s=0.3) is True
     await run(job(), session_for(one_turn()), WeatherAgent(), caller_tone_s=0.3)
-    evalgent_sdk.flush(5)
+    evalgent.flush(5)
     assert ingest.to("/v1/calls")
     assert ingest.to(LK_RECORDING) == []
     assert _leftovers(tmp_path) == []
@@ -691,11 +691,11 @@ async def test_privacy_livekit_defer_upload_without_consent_discards(
 async def test_privacy_livekit_defer_upload_with_consent(
     settings: None, ours: InMemorySpanExporter, ingest: Ingest, tmp_path: Path
 ) -> None:
-    assert evalgent_sdk.init(defer_upload=True, defer_timeout_s=5) is True
+    assert evalgent.init(defer_upload=True, defer_timeout_s=5) is True
     session = session_for(one_turn())
-    assert evalgent_sdk.upload_recording(ROOM_SID) is True
+    assert evalgent.upload_recording(ROOM_SID) is True
     await run(job(), session, WeatherAgent(), caller_tone_s=0.3)
-    evalgent_sdk.flush(5)
+    evalgent.flush(5)
     assert len(ingest.to(LK_RECORDING)) == 1
     assert _leftovers(tmp_path) == []
 
@@ -703,17 +703,17 @@ async def test_privacy_livekit_defer_upload_with_consent(
 async def test_privacy_livekit_abort_recording_mid_call(
     settings: None, ours: InMemorySpanExporter, ingest: Ingest, tmp_path: Path
 ) -> None:
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
     seen: list[list[Path]] = []
 
     async def script(_ctx: Any, session: Any, _room: Any) -> None:
         assert _leftovers(tmp_path)  # recording
-        assert evalgent_sdk.abort_recording(session) is True  # by its handle
+        assert evalgent.abort_recording(session) is True  # by its handle
         await asyncio.sleep(0.3)
         seen.append(_leftovers(tmp_path))
 
     await phone_call(script)
-    evalgent_sdk.flush(5)
+    evalgent.flush(5)
     assert seen == [[]]
     assert ingest.to("/v1/calls")
     assert ingest.to(LK_RECORDING) == []

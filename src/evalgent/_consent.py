@@ -17,11 +17,11 @@ import weakref
 from collections import OrderedDict
 from typing import Final, Literal, Protocol
 
-from evalgent_sdk._config import Config
+from evalgent._config import Config
 
 __all__ = ["Decision", "abort", "allows", "call_id", "decide", "forget", "register", "reset"]
 
-log = logging.getLogger("evalgent_sdk")
+log = logging.getLogger("evalgent")
 
 Decision = Literal["upload", "discard", "abort"]
 HANDLE: Final = "_evalgent_call"  # where a worker or session keeps its call (both frameworks)

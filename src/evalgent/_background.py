@@ -17,7 +17,7 @@ from typing import Any, TypeVar
 
 __all__ = ["MAX_PENDING", "Background"]
 
-log = logging.getLogger("evalgent_sdk")
+log = logging.getLogger("evalgent")
 
 T = TypeVar("T")
 MAX_PENDING = 64
@@ -39,7 +39,7 @@ class Background:
             if self._loop is None or self._pid != os.getpid() or not alive:
                 loop = asyncio.new_event_loop()
                 thread = threading.Thread(
-                    target=self._run, args=(loop,), name="evalgent-sdk", daemon=True
+                    target=self._run, args=(loop,), name="evalgent", daemon=True
                 )
                 thread.start()
                 self._loop, self._thread, self._pid = loop, thread, os.getpid()

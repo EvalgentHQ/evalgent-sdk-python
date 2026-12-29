@@ -1,7 +1,7 @@
 # Publishes a release to PyPI with Trusted Publishing (OIDC): no API token is stored anywhere.
 # Runs only on a version tag (v1.2.3, v0.1.0b4, ...) and only in the `pypi` environment, so it
 # does nothing until PyPI and this repository are configured (RELEASING.md):
-#   1. On PyPI, add a trusted publisher for `evalgent-sdk`: this repository, workflow
+#   1. On PyPI, add a trusted publisher for `evalgent`: this repository, workflow
 #      `release.yml`, environment `pypi`.
 #   2. In GitHub, create the `pypi` environment (Settings > Environments), with required
 #      reviewers if a human should approve each upload.
@@ -59,7 +59,7 @@ jobs:
     timeout-minutes: 10
     environment:
       name: pypi
-      url: https://pypi.org/project/evalgent-sdk/
+      url: https://pypi.org/project/evalgent/
     permissions:
       id-token: write  # Trusted Publishing's OIDC token; nothing else
     steps:

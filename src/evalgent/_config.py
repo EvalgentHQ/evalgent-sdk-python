@@ -35,7 +35,7 @@ __all__ = [
     "load",
 ]
 
-log = logging.getLogger("evalgent_sdk")
+log = logging.getLogger("evalgent")
 
 # evg_{region}_{ing|mgt}_{public id}_{secret}; the region is left open for regions added later.
 _KEY: Final = re.compile(r"^evg_([a-z]{2,8})_(ing|mgt)_[a-z2-7]+_[a-z2-7]+$")

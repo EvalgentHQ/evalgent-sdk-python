@@ -1,5 +1,5 @@
 [project]
-name = "evalgent-sdk"
+name = "evalgent"
 version = "0.1.0b4"
 readme = "README.md"
 description = "Evalgent's SDK for voice agents: one call at start-up sends traces, both sides of the audio and the agent's setup to Evalgent (Pipecat and LiveKit Agents)."
@@ -46,11 +46,11 @@ Homepage = "https://evalgent.com"
 # What ships: the package only in the wheel; the sdist adds the README, licence and changelog.
 # Tests, examples, CI and release notes stay in the repository.
 [tool.hatch.build.targets.wheel]
-packages = ["src/evalgent_sdk"]
+packages = ["src/evalgent"]
 
 [tool.hatch.build.targets.sdist]
 only-include = [
-  "src/evalgent_sdk",
+  "src/evalgent",
   "README.md",
   "CHANGELOG.md",
   "LICENSE",

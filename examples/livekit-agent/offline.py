@@ -32,11 +32,11 @@ from livekit.agents import Agent, RunContext, function_tool
 from livekit.agents.llm import FunctionToolCall
 from lkfakes.fake_session import FakeActions, create_session, run_session
 
-import evalgent_sdk
-from evalgent_sdk import livekit as evalgent_livekit
+import evalgent
+from evalgent import livekit as evalgent_livekit
 
 # Evalgent: once at start-up.
-evalgent_sdk.init()
+evalgent.init()
 
 ROOM_SID = "RM_example0001"
 
@@ -164,4 +164,4 @@ async def main(calls: int = 1) -> list[str]:
 
 if __name__ == "__main__":
     asyncio.run(main(int(sys.argv[1]) if len(sys.argv) > 1 else 1))
-    evalgent_sdk.flush()  # what is still on its way
+    evalgent.flush()  # what is still on its way

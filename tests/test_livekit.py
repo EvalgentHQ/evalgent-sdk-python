@@ -22,10 +22,10 @@ from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import ProxyTracerProvider
 
-import evalgent_sdk
-from evalgent_sdk import _client, _config
-from evalgent_sdk import livekit as evalgent_livekit
-from evalgent_sdk._setup import fingerprint
+import evalgent
+from evalgent import _client, _config
+from evalgent import livekit as evalgent_livekit
+from evalgent._setup import fingerprint
 from lk_support import (
     INSTRUCTIONS,
     ROOM_SID,
@@ -58,7 +58,7 @@ PHONE_LINE = "evalgent.phone_line"
 @pytest.fixture
 def on(settings: None, ours: InMemorySpanExporter, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("EVALGENT_BUILD", "v14")
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
 
 
 @pytest.fixture
@@ -239,7 +239,7 @@ async def test_call_end_capped(
         return True
 
     monkeypatch.setattr(evalgent_livekit, "_END_CAP_S", 2.0, raising=False)
-    assert evalgent_sdk.init(record=silent, end_wait_s=60) is True
+    assert evalgent.init(record=silent, end_wait_s=60) is True
     ingest.delay_s = 30
     actions = one_turn()
     ctx = job()
@@ -263,7 +263,7 @@ async def test_call_details_say_which_sdk_sent_them(on: None, ingest: Ingest) ->
     assert sent.json()["client"] == {
         "framework": "livekit",
         "framework_version": "1.9.7",
-        "sdk_version": evalgent_sdk.__version__,
+        "sdk_version": evalgent.__version__,
         "runtime": f"python {platform.python_version()}",
     }
     assert INSTRUCTIONS not in sent.body.decode()
@@ -308,7 +308,7 @@ async def test_reply_without_the_question_announces_nothing(on: None, ingest: In
 async def test_prompt_template_announced_at_the_first_call(
     settings: None, ours: InMemorySpanExporter, ingest: Ingest
 ) -> None:
-    assert evalgent_sdk.init(prompt_template="Greet {name}.") is True
+    assert evalgent.init(prompt_template="Greet {name}.") is True
     await _one_call(WeatherAgent("Greet Asha."))
     assert ingest.paths()[:2] == [f"POST {ANNOUNCEMENTS}", "POST /v1/calls"]
     announcement = ingest.to(ANNOUNCEMENTS)[0]
@@ -325,7 +325,7 @@ async def test_clients_livekit_provider_kept(
     provider = TracerProvider()
     provider.add_span_processor(SimpleSpanProcessor(theirs))
     set_tracer_provider(provider, metadata={"acme.tenant": "t-42"})  # the client's own setup
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
     await _one_call()
     tracer: Any = traces.tracer
     assert tracer._tracer_provider is provider  # still the client's
@@ -348,7 +348,7 @@ async def test_clients_global_provider_kept(
     provider = TracerProvider()
     provider.add_span_processor(SimpleSpanProcessor(theirs))
     trace.set_tracer_provider(provider)
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
     await _one_call()
     assert trace.get_tracer_provider() is provider
     our_names = {s.name for s in _livekits(ours)}
@@ -376,12 +376,12 @@ async def test_a_non_sdk_global_provider_keeps_its_spans(
     inner = TracerProvider()
     inner.add_span_processor(SimpleSpanProcessor(theirs))
     trace.set_tracer_provider(wrapper(inner))
-    assert evalgent_sdk.init() is True
-    with caplog.at_level(logging.WARNING, logger="evalgent_sdk"):
+    assert evalgent.init() is True
+    with caplog.at_level(logging.WARNING, logger="evalgent"):
         await _one_call(drain_s=0.2)
         await _one_call(sid="RM_second", drain_s=0.2)
     tracer: Any = traces.tracer
-    assert tracer._tracer_provider is not evalgent_sdk._state.tracing._own  # pyright: ignore[reportPrivateUsage, reportOptionalMemberAccess]
+    assert tracer._tracer_provider is not evalgent._state.tracing._own  # pyright: ignore[reportPrivateUsage, reportOptionalMemberAccess]
     their_names = {s.name for s in theirs.get_finished_spans()}
     assert their_names  # the client's spans are still the client's
     assert PHONE_LINE not in their_names
@@ -397,7 +397,7 @@ async def test_a_non_sdk_global_provider_keeps_its_spans(
 async def test_record_false_records_nothing(
     settings: None, ours: InMemorySpanExporter, ingest: Ingest, tmp_path: Path
 ) -> None:
-    assert evalgent_sdk.init(record=False) is True
+    assert evalgent.init(record=False) is True
     await _one_call()
     assert ingest.paths() == ["POST /v1/calls"]
     assert _leftovers(tmp_path) == []
@@ -412,7 +412,7 @@ async def test_record_function_saying_no_uploads_nothing(
         asked.append(call_id)
         return False
 
-    assert evalgent_sdk.init(record=consented) is True
+    assert evalgent.init(record=consented) is True
     await _one_call()
     assert asked == [ROOM_SID]  # asked at the job's end, with the call's ID
     assert ingest.to(RECORDING) == []
@@ -431,7 +431,7 @@ async def test_record_function_not_answering_uploads_nothing(
         return True
 
     monkeypatch.setattr(_config, "RECORD_TIMEOUT_S", 0.1)
-    assert evalgent_sdk.init(record=silent) is True
+    assert evalgent.init(record=silent) is True
     await _one_call()
     assert ingest.to(RECORDING) == []
     assert _leftovers(tmp_path) == []
@@ -463,9 +463,9 @@ async def test_evalgent_failing_never_breaks_the_call(
     on: None, ingest: Ingest, tmp_path: Path, caplog: pytest.LogCaptureFixture, status: int
 ) -> None:
     ingest.status = {"/": status}
-    with caplog.at_level(logging.WARNING, logger="evalgent_sdk"):
+    with caplog.at_level(logging.WARNING, logger="evalgent"):
         await _one_call()  # completes; nothing raised
-    evalgent_sdk.flush()
+    evalgent.flush()
     assert ingest.paths().count("POST /v1/calls") == 3
     assert ingest.paths().count(f"POST {RECORDING}") == 3
     assert _leftovers(tmp_path) == []
@@ -477,9 +477,9 @@ async def test_evalgent_unreachable_never_breaks_the_call(
     settings: None, ours: InMemorySpanExporter, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     monkeypatch.setenv("EVALGENT_INGEST_URL", "http://127.0.0.1:9")
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
     await _one_call()
-    assert evalgent_sdk.flush(5) is True
+    assert evalgent.flush(5) is True
     assert _leftovers(tmp_path) == []
 
 
@@ -487,11 +487,11 @@ async def test_job_end_waits_briefly_then_sends_carry_on(
     settings: None, ours: InMemorySpanExporter, ingest: Ingest
 ) -> None:
     """The job's end waits end_wait_s, then the sends carry on; flush() waits for them."""
-    assert evalgent_sdk.init(end_wait_s=0.01) is True
+    assert evalgent.init(end_wait_s=0.01) is True
     ingest.delay_s = 0.6
     await _one_call()
     assert len(ingest.sent) < 2
-    assert evalgent_sdk.flush() is True
+    assert evalgent.flush() is True
     assert ingest.paths() == ["POST /v1/calls", f"POST {RECORDING}"]
 
 
@@ -501,7 +501,7 @@ async def test_observe_before_init_leaves_the_call_alone(
     actions = one_turn()
     ctx = job()
     session = session_for(actions)
-    with caplog.at_level(logging.WARNING, logger="evalgent_sdk"):
+    with caplog.at_level(logging.WARNING, logger="evalgent"):
         assert evalgent_livekit.observe(ctx, session) is False
     await run(ctx, session, WeatherAgent(), observe=False)  # the call runs as before
     assert ingest.sent == []
@@ -521,7 +521,7 @@ async def test_observe_twice_is_once(on: None, ingest: Ingest) -> None:
 async def test_room_without_a_sid_sends_no_call(
     on: None, ingest: Ingest, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    with caplog.at_level(logging.WARNING, logger="evalgent_sdk"):
+    with caplog.at_level(logging.WARNING, logger="evalgent"):
         await _one_call(sid="")
     assert ingest.to("/v1/calls") == []
     assert _leftovers(tmp_path) == []
@@ -529,16 +529,16 @@ async def test_room_without_a_sid_sends_no_call(
 
 
 def test_without_livekit_the_import_says_what_to_install() -> None:
-    """The [livekit] extra missing: importing evalgent_sdk.livekit says what to install."""
+    """The [livekit] extra missing: importing evalgent.livekit says what to install."""
     code = (
         "import sys\n"
         "sys.modules['livekit'] = None  # as if LiveKit Agents weren't installed\n"
         "try:\n"
-        "    import evalgent_sdk.livekit\n"
+        "    import evalgent.livekit\n"
         "except ImportError as exc:\n"
         "    print(exc)\n"
     )
     done = subprocess.run(  # noqa: S603 - this interpreter, this test's own code
         [sys.executable, "-c", code], capture_output=True, text=True, timeout=120, check=False
     )
-    assert 'pip install "evalgent-sdk[livekit]"' in done.stdout
+    assert 'pip install "evalgent[livekit]"' in done.stdout

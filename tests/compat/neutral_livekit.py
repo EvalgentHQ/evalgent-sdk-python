@@ -51,8 +51,8 @@ sys.path.insert(0, str(REPO / "examples" / "livekit-agent"))  # lkfakes
 
 from livekit.agents import Agent, RunContext, function_tool  # noqa: E402
 
-import evalgent_sdk  # noqa: E402
-from evalgent_sdk import _client, _tracing  # noqa: E402
+import evalgent  # noqa: E402
+from evalgent import _client, _tracing  # noqa: E402
 
 AGENT_ID = "neutral-livekit"
 INSTRUCTIONS = "You are a helpful weather assistant."
@@ -279,7 +279,7 @@ async def one_call(sid: str, ending: str) -> bool:
     fake turns, the call ended as ``ending`` says, the job's end. Whether it was observed."""
     from livekit import rtc
 
-    from evalgent_sdk import livekit as evalgent_livekit
+    from evalgent import livekit as evalgent_livekit
 
     ctx = job(sid)
     ctx.room = room(sid)
@@ -396,7 +396,7 @@ STARTED_FIELDS = {
 def started_problems(agent_id: str, framework: str, words: list[str]) -> list[str]:
     """The start-up signal: sent once, before the calls, with which SDK runs where
     and nothing said (none of ``words``)."""
-    state: Any = getattr(evalgent_sdk, "_state", None)
+    state: Any = getattr(evalgent, "_state", None)
     future: Any = getattr(state, "started", None)
     if future is not None:
         future.result(10)
@@ -436,7 +436,7 @@ def _phone_line(ids: list[str]) -> list[str]:
         line = by_call[sid]
         attrs = dict(line.attributes or {})
         scope = line.instrumentation_scope.name if line.instrumentation_scope else None
-        if scope != "evalgent_sdk" or attrs.get("evalgent.agent_id") != AGENT_ID:
+        if scope != "evalgent" or attrs.get("evalgent.agent_id") != AGENT_ID:
             problems.append(f"{sid}: the line's scope or names: {scope}")
         if (attrs.get("evalgent.ended_by"), attrs.get("evalgent.end_cause")) != (by, cause):
             problems.append(
@@ -497,7 +497,7 @@ def main() -> int:
     calls = int(sys.argv[1]) if len(sys.argv) > 1 else 3
     ids = [f"RM_neutral{i:04d}" for i in range(calls)]
     _agent_speaks_a_tone()
-    if evalgent_sdk.init(api_key=KEY, agent_id=AGENT_ID, ingest_url="http://localhost:9"):
+    if evalgent.init(api_key=KEY, agent_id=AGENT_ID, ingest_url="http://localhost:9"):
 
         async def calls_in_turn() -> list[bool]:
             # Each call in its own task: its own context, its own job (as LiveKit runs jobs).
@@ -507,7 +507,7 @@ def main() -> int:
             ]
 
         observed = asyncio.run(calls_in_turn())
-        evalgent_sdk.flush(10)
+        evalgent.flush(10)
         problems = check(ids, observed)
         problems += started_problems(AGENT_ID, "livekit", ["helpful", "weather", "Tokyo"])
     else:

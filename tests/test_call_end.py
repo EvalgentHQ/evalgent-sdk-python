@@ -8,9 +8,9 @@ from __future__ import annotations
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import StatusCode
 
-import evalgent_sdk
-from evalgent_sdk import _phone, _tracing
-from evalgent_sdk._phone import PhoneLine
+import evalgent
+from evalgent import _phone, _tracing
+from evalgent._phone import PhoneLine
 
 
 def test_transfer_then_caller_leaves_is_transferred() -> None:
@@ -52,15 +52,15 @@ def test_a_failure_is_an_error() -> None:
 
 def test_span_for_a_rejected_call(settings: None, ours: InMemorySpanExporter) -> None:
     """No ``evalgent.ended_by`` (nobody ended it), the reason as the cause, not an error."""
-    assert evalgent_sdk.init() is True
-    state = evalgent_sdk._state  # pyright: ignore[reportPrivateUsage]
+    assert evalgent.init() is True
+    state = evalgent._state  # pyright: ignore[reportPrivateUsage]
     assert state is not None
     tracing = state.tracing
     line = PhoneLine()
     line.started(1_000)
     line.ended_as("rejected", "user_rejected", 2_000)
     _phone.send(tracing, lambda: tracing.spans_for(None, _tracing.LIVEKIT), "c1", line, 3_000)
-    assert evalgent_sdk.flush() is True
+    assert evalgent.flush() is True
     (span,) = ours.get_finished_spans()
     attributes = dict(span.attributes or {})
     assert "evalgent.ended_by" not in attributes

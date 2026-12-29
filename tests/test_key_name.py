@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import pytest
 
-from evalgent_sdk._config import ConfigError, load
+from evalgent._config import ConfigError, load
 from support import KEY
 
 TESTING_NAME = "EVALGENT_" + "API_KEY"  # spelt in two parts: a rename of the old name skips it

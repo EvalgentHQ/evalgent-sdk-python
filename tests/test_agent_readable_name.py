@@ -9,16 +9,16 @@ from typing import Any
 
 import pytest
 
-import evalgent_sdk
-from evalgent_sdk import _calls
-from evalgent_sdk._config import load
+import evalgent
+from evalgent import _calls
+from evalgent._config import load
 from support import AGENT, Ingest
 
 STARTED = f"/v1/agents/{AGENT}/started"
 
 
 def _signal() -> None:
-    state: Any = evalgent_sdk._state  # pyright: ignore[reportPrivateUsage]
+    state: Any = evalgent._state  # pyright: ignore[reportPrivateUsage]
     assert state is not None
     assert state.started is not None
     state.started.result(5.0)
@@ -46,7 +46,7 @@ def test_a_readable_name_is_kept(
 def test_a_malformed_name_is_dropped_never_raised(
     settings: None, caplog: pytest.LogCaptureFixture, given: str
 ) -> None:
-    with caplog.at_level(logging.DEBUG, logger="evalgent_sdk"):
+    with caplog.at_level(logging.DEBUG, logger="evalgent"):
         config = load(agent_name=given)
     assert config.agent_name is None
     assert config.agent_id == AGENT  # everything else as before
@@ -73,7 +73,7 @@ def test_the_name_is_sent_at_start_up_only(
     settings: None, started: None, ingest: Ingest, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("EVALGENT_AGENT_NAME", " Front desk ")
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
     _signal()
     assert ingest.to(STARTED)[0].json()["agent_name"] == "Front desk"
     config = load()
@@ -84,6 +84,6 @@ def test_the_name_is_sent_at_start_up_only(
 
 
 def test_no_name_none_sent(settings: None, started: None, ingest: Ingest) -> None:
-    assert evalgent_sdk.init(agent_name="n" * 101) is True  # dropped, init() goes on
+    assert evalgent.init(agent_name="n" * 101) is True  # dropped, init() goes on
     _signal()
     assert "agent_name" not in ingest.to(STARTED)[0].json()

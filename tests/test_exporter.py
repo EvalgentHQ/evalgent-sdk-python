@@ -12,8 +12,8 @@ import requests
 from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
 from opentelemetry.sdk.trace.export import SpanExportResult
 
-from evalgent_sdk import _tracing
-from evalgent_sdk._config import Config
+from evalgent import _tracing
+from evalgent._config import Config
 from support import AGENT, INGEST, KEY
 
 CLIENTS = {

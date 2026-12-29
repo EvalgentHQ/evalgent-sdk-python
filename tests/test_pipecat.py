@@ -18,9 +18,9 @@ from typing import Any
 import pytest
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-import evalgent_sdk
-from evalgent_sdk import _calls, _client, _config, _pipecat
-from evalgent_sdk._setup import Service, Setup, fingerprint
+import evalgent
+from evalgent import _calls, _client, _config, _pipecat
+from evalgent._setup import Service, Setup, fingerprint
 from pc_support import CALL_ID, PROMPT, WEATHER, build, one_turn, quick, transports, two_turns
 from support import AGENT, AGENT_HZ, CALLER_HZ, KEY, Ingest, channels, energy, tone
 
@@ -52,7 +52,7 @@ def _call(worker: Any) -> Any:
 @pytest.fixture
 def on(settings: None, ours: InMemorySpanExporter, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("EVALGENT_BUILD", "v14")
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
 
 
 @pytest.fixture
@@ -92,7 +92,7 @@ async def test_two_turn_call_traced_announced_and_uploaded(
     assert announcement["build"] == "v14"
     assert announcement["environment"] == "production"
     assert announcement["framework_version"] == "1.19.0"
-    assert announcement["sdk_version"] == evalgent_sdk.__version__
+    assert announcement["sdk_version"] == evalgent.__version__
     assert announcement["runtime"].startswith("python 3.")
 
     details = ingest.to("/v1/calls")[0].json()
@@ -120,7 +120,7 @@ async def test_two_turn_call_traced_announced_and_uploaded(
     assert _leftovers(tmp_path) == []  # the temporary WAV is deleted
 
     # Spans: named by the call, the client's attribute kept, the agent and build on each.
-    evalgent_sdk.flush()
+    evalgent.flush()
     spans = ours.get_finished_spans()
     conversation = next(s for s in spans if s.name == "conversation")
     attributes = dict(conversation.attributes or {})
@@ -191,7 +191,7 @@ async def test_call_details_say_which_sdk_sent_them(on: None, ingest: Ingest) ->
     assert sent.json()["client"] == {
         "framework": "pipecat",
         "framework_version": "1.19.0",
-        "sdk_version": evalgent_sdk.__version__,
+        "sdk_version": evalgent.__version__,
         "runtime": f"python {platform.python_version()}",
     }
     assert PROMPT not in sent.body.decode()  # no content, the prompt included
@@ -204,7 +204,7 @@ async def test_call_id_made_when_the_client_gives_none(
     call_id = ingest.to("/v1/calls")[0].json()["call_id"]
     assert len(call_id) == 36  # a UUID
     assert ingest.to(f"/v1/calls/{call_id}/recording")
-    evalgent_sdk.flush()
+    evalgent.flush()
     conversation = next(s for s in ours.get_finished_spans() if s.name == "conversation")
     assert dict(conversation.attributes or {})["conversation.id"] == call_id
     assert dict(conversation.attributes or {})["evalgent.call_id"] == call_id
@@ -268,7 +268,7 @@ async def test_prompt_template_announced_at_the_first_call(
 ) -> None:
     """With prompt_template, the template is the prompt sent, at once (before the first
     call's details), once a process; Evalgent's question isn't needed."""
-    assert evalgent_sdk.init(prompt_template="Greet {name} by name.") is True
+    assert evalgent.init(prompt_template="Greet {name} by name.") is True
     for name in ("Asha", "Ben"):
         await quick(build(prompt=f"Greet {name} by name.", conversation_id=name), seconds=0.1)
     assert ingest.paths()[:2] == [f"POST {ANNOUNCEMENTS}", "POST /v1/calls"]
@@ -310,7 +310,7 @@ async def test_failed_announcement_tried_again_by_the_next_call(
 async def test_announce_false_reads_no_setup(
     settings: None, ours: InMemorySpanExporter, ingest: Ingest, asked: None
 ) -> None:
-    assert evalgent_sdk.init(announce=False) is True
+    assert evalgent.init(announce=False) is True
     await quick(build())
     assert ingest.to(ANNOUNCEMENTS) == []
     assert "setup_id" not in ingest.to("/v1/calls")[0].json()
@@ -319,7 +319,7 @@ async def test_announce_false_reads_no_setup(
 async def test_record_false_uploads_nothing(
     settings: None, ours: InMemorySpanExporter, ingest: Ingest, tmp_path: Path
 ) -> None:
-    assert evalgent_sdk.init(record=False) is True
+    assert evalgent.init(record=False) is True
     await quick(build())
     assert ingest.paths() == ["POST /v1/calls"]
     assert _leftovers(tmp_path) == []
@@ -334,7 +334,7 @@ async def test_record_function_saying_no_uploads_nothing(
         asked.append(call_id)
         return False
 
-    assert evalgent_sdk.init(record=consented) is True
+    assert evalgent.init(record=consented) is True
     await quick(build())
     assert asked == [CALL_ID]  # asked when the call ended
     assert ingest.to(RECORDING) == []
@@ -356,7 +356,7 @@ async def test_record_function_not_answering_uploads_nothing(
         return True
 
     monkeypatch.setattr(_config, "RECORD_TIMEOUT_S", 0.1)
-    assert evalgent_sdk.init(record=silent) is True
+    assert evalgent.init(record=silent) is True
     await quick(build())
     assert ingest.to(RECORDING) == []
     assert ingest.to("/v1/calls")
@@ -369,7 +369,7 @@ async def test_record_function_failing_uploads_nothing(
     def broken(_call_id: str) -> bool:
         raise RuntimeError("the client's bug")
 
-    assert evalgent_sdk.init(record=broken) is True
+    assert evalgent.init(record=broken) is True
     await quick(build())
     assert ingest.to(RECORDING) == []
     assert _leftovers(tmp_path) == []
@@ -420,7 +420,7 @@ async def test_plain_http_upload_link_is_refused(
     never leaves unencrypted, whatever the server says."""
     monkeypatch.setattr(_client, "_MULTIPART_MAX", 1000)
     ingest.upload_url = "http://storage.test/bucket/abc?sig=1"
-    with caplog.at_level(logging.WARNING, logger="evalgent_sdk"):
+    with caplog.at_level(logging.WARNING, logger="evalgent"):
         await quick(build(), seconds=0.4)
     assert ingest.paths() == ["POST /v1/calls", "POST /v1/uploads"]
     assert "isn't https" in caplog.text
@@ -458,9 +458,9 @@ async def test_evalgent_failing_never_breaks_the_call(
     status: int,
 ) -> None:
     ingest.status = {"/": status}
-    with caplog.at_level(logging.WARNING, logger="evalgent_sdk"):
+    with caplog.at_level(logging.WARNING, logger="evalgent"):
         await quick(build())  # completes; nothing raised
-    evalgent_sdk.flush()
+    evalgent.flush()
     assert ingest.paths().count("POST /v1/calls") == 3  # tried three times
     assert ingest.to(ANNOUNCEMENTS) == []  # no reply: nothing asked for
     assert ingest.paths().count(f"POST {RECORDING}") == 3
@@ -473,9 +473,9 @@ async def test_evalgent_unreachable_never_breaks_the_call(
     settings: None, ours: InMemorySpanExporter, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     monkeypatch.setenv("EVALGENT_INGEST_URL", "http://127.0.0.1:9")  # nothing listens there
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
     await quick(build())
-    assert evalgent_sdk.flush(5) is True
+    assert evalgent.flush(5) is True
     assert _leftovers(tmp_path) == []
 
 
@@ -483,11 +483,11 @@ async def test_call_end_waits_briefly_then_sends_carry_on(
     settings: None, ours: InMemorySpanExporter, ingest: Ingest
 ) -> None:
     """The call's end waits end_wait_s for its sends, then they carry on; flush() waits."""
-    assert evalgent_sdk.init(end_wait_s=0.01) is True
+    assert evalgent.init(end_wait_s=0.01) is True
     ingest.delay_s = 0.6
     await quick(build(), seconds=0.1)
     assert len(ingest.sent) < 2
-    assert evalgent_sdk.flush() is True
+    assert evalgent.flush() is True
     assert ingest.paths() == ["POST /v1/calls", f"POST {RECORDING}"]
 
 
@@ -520,7 +520,7 @@ async def test_call_ended_once(on: None, ingest: Ingest) -> None:
     await quick(worker, seconds=0.1)
     call = _call(worker)
     await asyncio.gather(call.on_finished(worker, None), call.on_finished(worker, None))
-    evalgent_sdk.flush()
+    evalgent.flush()
     assert ingest.paths().count("POST /v1/calls") == 1
 
 
@@ -535,7 +535,7 @@ def test_arguments_this_pipecat_refuses_fall_back_to_the_clients(
         return built, {**kwargs, "a_newer_argument": True}, call
 
     monkeypatch.setattr(_pipecat.Observed, "observe", newer)
-    with caplog.at_level(logging.WARNING, logger="evalgent_sdk"):
+    with caplog.at_level(logging.WARNING, logger="evalgent"):
         worker = build()
     assert _call(worker) is None  # built as the client asked, not observed
     assert worker.turn_trace_observer is None
@@ -554,7 +554,7 @@ def test_arguments_this_pipecat_fails_on_fall_back_to_the_clients(
         return built, {**kwargs, "observers": 42}, call  # binds, then Pipecat fails on it
 
     monkeypatch.setattr(_pipecat.Observed, "observe", failing)
-    with caplog.at_level(logging.WARNING, logger="evalgent_sdk"):
+    with caplog.at_level(logging.WARNING, logger="evalgent"):
         worker = build()
     assert _call(worker) is None  # built as the client asked, not observed
     assert worker.turn_trace_observer is None

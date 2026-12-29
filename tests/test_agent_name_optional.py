@@ -9,8 +9,8 @@ import sys
 
 import pytest
 
-from evalgent_sdk import _config
-from evalgent_sdk._config import ConfigError, load
+from evalgent import _config
+from evalgent._config import ConfigError, load
 from support import AGENT
 
 

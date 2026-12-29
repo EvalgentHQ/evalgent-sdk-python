@@ -9,13 +9,13 @@ from typing import Any
 
 import pytest
 
-import evalgent_sdk
-from evalgent_sdk._config import load
+import evalgent
+from evalgent._config import load
 from support import AGENT, INGEST, KEY, Ingest
 
 
 def _signal() -> None:
-    state: Any = evalgent_sdk._state  # pyright: ignore[reportPrivateUsage]
+    state: Any = evalgent._state  # pyright: ignore[reportPrivateUsage]
     assert state is not None
     assert state.started is not None
     state.started.result(5.0)
@@ -43,7 +43,7 @@ def test_an_id_from_the_program(settings: None, monkeypatch: pytest.MonkeyPatch)
 
 
 def test_the_source_is_sent_at_start_up(settings: None, started: None, ingest: Ingest) -> None:
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
     _signal()
     [sent] = ingest.to(f"/v1/agents/{AGENT}/started")
     assert sent.json()["agent_id_source"] == "explicit"
@@ -55,7 +55,7 @@ def test_a_program_named_agent_says_so(
     monkeypatch.setenv("EVALGENT_OBS_API_KEY", KEY)
     monkeypatch.setenv("EVALGENT_INGEST_URL", INGEST)
     monkeypatch.setattr(sys, "argv", ["/srv/app/bot.py"])
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
     _signal()
     [sent] = ingest.to("/v1/agents/bot/started")
     assert sent.json()["agent_id_source"] == "program"

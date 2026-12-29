@@ -31,12 +31,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Final
 
-from evalgent_sdk import _consent
-from evalgent_sdk._client import Client, Format
-from evalgent_sdk._config import Config
-from evalgent_sdk._privacy import redacted_setup
-from evalgent_sdk._setup import Setup
-from evalgent_sdk._version import __version__
+from evalgent import _consent
+from evalgent._client import Client, Format
+from evalgent._config import Config
+from evalgent._privacy import redacted_setup
+from evalgent._setup import Setup
+from evalgent._version import __version__
 
 __all__ = [
     "PREFIX",
@@ -54,7 +54,7 @@ __all__ = [
     "wait",
 ]
 
-log = logging.getLogger("evalgent_sdk")
+log = logging.getLogger("evalgent")
 
 REMEMBERED = 100  # setups sent, kept per process (the oldest forgotten)
 _POLL_S: Final = 0.02

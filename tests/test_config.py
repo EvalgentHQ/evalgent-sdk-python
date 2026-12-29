@@ -14,9 +14,9 @@ from opentelemetry import trace
 from opentelemetry.trace import ProxyTracerProvider
 from pipecat.pipeline.worker import PipelineWorker
 
-import evalgent_sdk
-from evalgent_sdk import _config, _pipecat
-from evalgent_sdk._config import INGEST_URLS, Config, ConfigError, environment_of, load
+import evalgent
+from evalgent import _config, _pipecat
+from evalgent._config import INGEST_URLS, Config, ConfigError, environment_of, load
 from support import AGENT, INGEST, KEY, REPO
 
 
@@ -172,31 +172,31 @@ def test_init_bad_setting_leaves_the_agent_as_it_was(
     monkeypatch.delenv(missing)
     before = vars(PipelineWorker)["__init__"]
     get_tracer = trace.get_tracer
-    with caplog.at_level(logging.ERROR, logger="evalgent_sdk"):
-        assert evalgent_sdk.init() is False
+    with caplog.at_level(logging.ERROR, logger="evalgent"):
+        assert evalgent.init() is False
     assert vars(PipelineWorker)["__init__"] is before
     assert trace.get_tracer is get_tracer
     assert isinstance(trace.get_tracer_provider(), ProxyTracerProvider)  # no provider set
     # The SDK's own: an earlier test's leftover asyncio task may log as it's collected.
-    errors = [r for r in caplog.records if r.levelno == logging.ERROR and r.name == "evalgent_sdk"]
+    errors = [r for r in caplog.records if r.levelno == logging.ERROR and r.name == "evalgent"]
     assert len(errors) == 1
     assert missing in errors[0].getMessage()
     assert KEY not in caplog.text
-    assert evalgent_sdk.flush() is True  # off: nothing to wait for
+    assert evalgent.flush() is True  # off: nothing to wait for
 
 
 def test_init_touches_no_opentelemetry_until_a_call(settings: None) -> None:
     """A client setting up OpenTelemetry after init() keeps its own."""
     get_tracer = trace.get_tracer
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
     assert isinstance(trace.get_tracer_provider(), ProxyTracerProvider)
     assert trace.get_tracer is get_tracer
 
 
 def test_init_twice_is_once(settings: None) -> None:
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
     wrapped = vars(PipelineWorker)["__init__"]
-    assert evalgent_sdk.init(agent_id="another-agent") is True
+    assert evalgent.init(agent_id="another-agent") is True
     assert vars(PipelineWorker)["__init__"] is wrapped
 
 
@@ -209,9 +209,9 @@ def test_init_false_when_the_pipecat_hook_fails(
         raise RuntimeError("an incompatible Pipecat")
 
     monkeypatch.setattr(_pipecat, "install", broken)
-    with caplog.at_level(logging.ERROR, logger="evalgent_sdk"):
-        assert evalgent_sdk.init() is False
-    assert evalgent_sdk._state is None  # pyright: ignore[reportPrivateUsage]
+    with caplog.at_level(logging.ERROR, logger="evalgent"):
+        assert evalgent.init() is False
+    assert evalgent._state is None  # pyright: ignore[reportPrivateUsage]
     assert "Pipecat" in caplog.text
 
 
@@ -224,7 +224,7 @@ def test_init_removes_day_old_recordings(settings: None, tmp_path: Path) -> None
     two_days_ago = time.time() - 2 * 24 * 3600
     for path in (old_wav, old_ogg, other):
         os.utime(path, (two_days_ago, two_days_ago))
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
     assert sorted(p.name for p in tmp_path.iterdir()) == ["evalgent-c3.wav", "someone-else.wav"]
 
 
@@ -295,8 +295,8 @@ def test_init_unknown_region_needs_the_ingest_url(
     monkeypatch.setenv("EVALGENT_OBS_API_KEY", OTHER_REGION_KEY)
     monkeypatch.delenv("EVALGENT_INGEST_URL")
     before = vars(PipelineWorker)["__init__"]
-    with caplog.at_level(logging.ERROR, logger="evalgent_sdk"):
-        assert evalgent_sdk.init() is False
+    with caplog.at_level(logging.ERROR, logger="evalgent"):
+        assert evalgent.init() is False
     assert vars(PipelineWorker)["__init__"] is before
     assert "EVALGENT_INGEST_URL is needed for region eu" in caplog.text
     assert OTHER_REGION_KEY not in caplog.text

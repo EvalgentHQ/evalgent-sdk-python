@@ -46,13 +46,13 @@ from opentelemetry.sdk.trace.export import BatchSpanProcessor, SpanExporter, Spa
 from opentelemetry.sdk.trace.sampling import ALWAYS_ON
 from opentelemetry.trace import NoOpTracerProvider, ProxyTracerProvider
 
-from evalgent_sdk import _agent
-from evalgent_sdk._config import Config
-from evalgent_sdk._privacy import Filter
+from evalgent import _agent
+from evalgent._config import Config
+from evalgent._privacy import Filter
 
 __all__ = ["PIPECAT", "EvalgentSpans", "Tracing", "attributes", "is_pipecat"]
 
-log = logging.getLogger("evalgent_sdk")
+log = logging.getLogger("evalgent")
 
 PIPECAT: Final = "pipecat"  # Pipecat's tracers: "pipecat" and "pipecat.turn"
 LIVEKIT: Final = "livekit-agents"  # LiveKit's tracer

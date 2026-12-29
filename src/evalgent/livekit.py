@@ -1,9 +1,9 @@
 """LiveKit Agents: one call per job, before ``session.start()``.
 
-    import evalgent_sdk
-    from evalgent_sdk import livekit as evalgent_livekit
+    import evalgent
+    from evalgent import livekit as evalgent_livekit
 
-    evalgent_sdk.init()                         # once at start-up: the settings
+    evalgent.init()                         # once at start-up: the settings
 
     async def entrypoint(ctx: JobContext) -> None:
         session = AgentSession(...)
@@ -60,8 +60,7 @@ try:
     from livekit.agents import tts as lk_tts
 except ImportError as missing:  # the client's own import: say what to install
     raise ImportError(
-        "evalgent_sdk.livekit needs LiveKit Agents 1.2.3 or newer: "
-        'pip install "evalgent-sdk[livekit]"'
+        'evalgent.livekit needs LiveKit Agents 1.2.3 or newer: pip install "evalgent[livekit]"'
     ) from missing
 from opentelemetry import trace
 
@@ -70,17 +69,17 @@ if TYPE_CHECKING:
 from opentelemetry.sdk.trace import Span
 from opentelemetry.trace import ProxyTracerProvider
 
-import evalgent_sdk
-from evalgent_sdk import _agent, _calls, _consent, _phone, _tracing
-from evalgent_sdk._background import Background
-from evalgent_sdk._client import Client
-from evalgent_sdk._config import Config
-from evalgent_sdk._setup import Role, Service, Setup, Tool
-from evalgent_sdk._tracing import Tracing
+import evalgent
+from evalgent import _agent, _calls, _consent, _phone, _tracing
+from evalgent._background import Background
+from evalgent._client import Client
+from evalgent._config import Config
+from evalgent._setup import Role, Service, Setup, Tool
+from evalgent._tracing import Tracing
 
 __all__ = ["observe"]
 
-log = logging.getLogger("evalgent_sdk")
+log = logging.getLogger("evalgent")
 
 _CLOSE_WAIT_S: Final = 5.0  # for the recorder to finish its file
 # The whole end (file, consent, sends): LiveKit kills a job's process shutdown_process_timeout
@@ -986,15 +985,15 @@ def _keep_until_done(future: asyncio.Future[None]) -> None:
 
 def observe(ctx: JobContext | Any, session: AgentSession[Any], agent_id: str | None = None) -> bool:
     """Observe this job's call; True when on. Call it once per job, before
-    ``session.start()``, after ``evalgent_sdk.init()``; a second call for the same session does
+    ``session.start()``, after ``evalgent.init()``; a second call for the same session does
     nothing. Never raises.
 
     ``agent_id`` is the agent this call is for, your own ID for it: else the one given
-    with ``evalgent_sdk.agent(...)`` around this call, else ``EVALGENT_AGENT_ID``, else the
+    with ``evalgent.agent(...)`` around this call, else ``EVALGENT_AGENT_ID``, else the
     name LiveKit dispatched the job to, else the program's name."""
     try:
-        state = evalgent_sdk._state  # pyright: ignore[reportPrivateUsage]
-        if state is None and evalgent_sdk._disabled:  # pyright: ignore[reportPrivateUsage]
+        state = evalgent._state  # pyright: ignore[reportPrivateUsage]
+        if state is None and evalgent._disabled:  # pyright: ignore[reportPrivateUsage]
             return False  # EVALGENT_ENABLED=false: said once, at init()
         if state is None:
             log.warning("evalgent: observe() before a successful init(); this call isn't observed")

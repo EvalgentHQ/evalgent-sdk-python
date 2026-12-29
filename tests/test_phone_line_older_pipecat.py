@@ -28,8 +28,8 @@ from pipecat.pipeline.worker import PipelineParams, PipelineWorker
 from pipecat.transports.base_transport import BaseTransport
 from pipecat.workers.runner import WorkerRunner
 
-import evalgent_sdk
-from evalgent_sdk import _phone, _pipecat, _pipecat_compat
+import evalgent
+from evalgent import _phone, _pipecat, _pipecat_compat
 from pc_support import PhoneTransport, example_pipeline
 from support import Ingest
 
@@ -82,7 +82,7 @@ async def _old_call(io: PhoneTransport, drive: Any) -> None:
 
 
 def _line(exporter: InMemorySpanExporter) -> Any:
-    assert evalgent_sdk.flush() is True
+    assert evalgent.flush() is True
     (line,) = [s for s in exporter.get_finished_spans() if s.name == _phone.SPAN]
     return line
 
@@ -90,7 +90,7 @@ def _line(exporter: InMemorySpanExporter) -> Any:
 async def test_no_observers_agent_end_from_the_transport_stopping(
     old_task: None, settings: None, ours: InMemorySpanExporter, ingest: Ingest
 ) -> None:
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
 
     async def drive(worker: PipelineWorker, _io: PhoneTransport) -> None:
         await worker.queue_frame(EndFrame())
@@ -111,7 +111,7 @@ async def test_no_observers_agent_end_from_the_transport_stopping(
 async def test_no_observers_caller_hang_up_from_the_transport(
     old_task: None, settings: None, ours: InMemorySpanExporter, ingest: Ingest
 ) -> None:
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
 
     async def drive(worker: PipelineWorker, io: PhoneTransport) -> None:
         await io.fire("on_client_disconnected", "ws")
@@ -125,7 +125,7 @@ async def test_no_observers_caller_hang_up_from_the_transport(
 async def test_no_observers_cancel_says_nothing(
     old_task: None, settings: None, ours: InMemorySpanExporter, ingest: Ingest
 ) -> None:
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
 
     async def drive(worker: PipelineWorker, _io: PhoneTransport) -> None:
         await worker.cancel()
@@ -198,7 +198,7 @@ def test_transport_events_hooked_where_the_transport_has_its_own(
 def test_transport_events_hook_given_back(settings: None) -> None:
     """``BaseObject``'s (0.0.67 on), inherited: wrapped on ``BaseTransport``, then removed."""
     assert "_call_event_handler" not in vars(BaseTransport)
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
     assert "_call_event_handler" in vars(BaseTransport)
-    evalgent_sdk._uninstall()  # pyright: ignore[reportPrivateUsage]
+    evalgent._uninstall()  # pyright: ignore[reportPrivateUsage]
     assert "_call_event_handler" not in vars(BaseTransport)

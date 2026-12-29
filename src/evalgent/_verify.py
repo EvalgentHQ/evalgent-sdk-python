@@ -1,4 +1,4 @@
-"""``python -m evalgent_sdk verify``: is this process set up to send to Evalgent?
+"""``python -m evalgent verify``: is this process set up to send to Evalgent?
 
 Six checks, each a pass or a fail with a fix: the SDK's switches (on, and well formed), the
 key, the ingest address, reaching ingest with the key, the agent's ID, the framework. Settings are read as ``init()`` reads them. The
@@ -7,7 +7,7 @@ key is never printed (only its kind and region, ``evg_us_ing_…``).
 Only one request is made, and only when the switches, key, address and agent ID pass (with the
 SDK switched off, ``EVALGENT_ENABLED=false``, nothing is sent): the start-up signal
 ``init()`` sends (``POST /v1/agents/{agent_id}/started``, the same body, user-agent
-``evalgent-sdk/<version> (verify)``), tried once with short timeouts. Its answer says whether
+``evalgent/<version> (verify)``), tried once with short timeouts. Its answer says whether
 the key was taken and whether Evalgent has an agent with this ID. Like ``init()``'s, it records
 that the agent started (an onboarded agent's last start, else a sighting with its labels);
 it carries no call, no audio and no setup.
@@ -26,8 +26,8 @@ from urllib.parse import quote
 
 import httpx
 
-from evalgent_sdk import _calls, _config
-from evalgent_sdk._config import (
+from evalgent import _calls, _config
+from evalgent._config import (
     AgentIdSource,
     Config,
     ConfigError,
@@ -35,7 +35,7 @@ from evalgent_sdk._config import (
     environment_of,
     is_agent_id,
 )
-from evalgent_sdk._version import __version__
+from evalgent._version import __version__
 
 __all__ = ["Check", "VerifyResult", "verify"]
 
@@ -284,8 +284,8 @@ def _agent(
             "service",
         )
     agent = agent_id_from_name(program())
-    # Run as python -m evalgent_sdk, the program is verify itself: the agent's isn't known.
-    named = "" if agent == "evalgent-sdk" else f" ({agent!r})"
+    # Run as python -m evalgent, the program is verify itself: the agent's isn't known.
+    named = "" if agent == "evalgent" else f" ({agent!r})"
     return (
         Check(
             "agent_id",
@@ -294,7 +294,7 @@ def _agent(
             f"under the program's name{named}, which Evalgent keeps only for an agent added "
             "with that ID",
             "set EVALGENT_AGENT_ID to your agent's ID in Evalgent (a service running many "
-            "agents: also pass each call's with evalgent_sdk.agent(...))",
+            "agents: also pass each call's with evalgent.agent(...))",
         ),
         None,
         "program",
@@ -377,7 +377,7 @@ def _connection(
     path = f"{url}/v1/agents/{quote(agent, safe='')}/started"
     headers = {
         "authorization": f"Bearer {key}",
-        "user-agent": f"evalgent-sdk/{__version__} (verify)",
+        "user-agent": f"evalgent/{__version__} (verify)",
         "idempotency-key": str(uuid.uuid4()),
     }
     agent_ok = Check("agent_id", "pass", f"{agent}: an agent in Evalgent")

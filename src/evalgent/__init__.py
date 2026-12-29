@@ -1,9 +1,9 @@
 """Evalgent's SDK for voice agents.
 
-    import evalgent_sdk
-    evalgent_sdk.init()   # once at start-up, before the Pipecat pipeline worker is built
+    import evalgent
+    evalgent.init()   # once at start-up, before the Pipecat pipeline worker is built
 
-    with evalgent_sdk.agent(agent_id):   # a service running many agents: each call's own
+    with evalgent.agent(agent_id):   # a service running many agents: each call's own
         worker = PipelineWorker(...)
 
 Settings come from ``init()``'s arguments, else the environment: ``EVALGENT_OBS_API_KEY``,
@@ -11,7 +11,7 @@ Settings come from ``init()``'s arguments, else the environment: ``EVALGENT_OBS_
 ``EVALGENT_ENVIRONMENT`` (else Pipecat's ``ENVIRONMENT``; production when neither is set). A
 missing or malformed setting logs an error and leaves the agent as it was. Nothing the SDK does
 raises into the agent. Each call's agent is the one given with ``agent(...)``, else the service's.
-For LiveKit, see ``evalgent_sdk.livekit``.
+For LiveKit, see ``evalgent.livekit``.
 """
 
 from __future__ import annotations
@@ -27,14 +27,14 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from importlib.metadata import version
 
-from evalgent_sdk import _agent, _calls, _config, _consent
-from evalgent_sdk._agent import agent
-from evalgent_sdk._background import Background
-from evalgent_sdk._client import Client
-from evalgent_sdk._config import Config, ConfigError, Record, Redact, load
-from evalgent_sdk._tracing import Tracing
-from evalgent_sdk._verify import VerifyResult, verify
-from evalgent_sdk._version import __version__
+from evalgent import _agent, _calls, _config, _consent
+from evalgent._agent import agent
+from evalgent._background import Background
+from evalgent._client import Client
+from evalgent._config import Config, ConfigError, Record, Redact, load
+from evalgent._tracing import Tracing
+from evalgent._verify import VerifyResult, verify
+from evalgent._version import __version__
 
 __all__ = [
     "VerifyResult",
@@ -48,7 +48,7 @@ __all__ = [
     "verify",
 ]
 
-log = logging.getLogger("evalgent_sdk")
+log = logging.getLogger("evalgent")
 
 _EXIT_FLUSH_S = 5.0  # the exit flush in all
 
@@ -223,7 +223,7 @@ def _send_started(state: _State, framework: str | None) -> None:
 
 def _install_pipecat(state: _State) -> bool:
     try:
-        from evalgent_sdk import _pipecat
+        from evalgent import _pipecat
 
         client = Client(state.config)
         _pipecat.install(_pipecat.Observed(state.config, client, state.background, state.tracing))
@@ -336,10 +336,10 @@ def _uninstall() -> None:  # pyright: ignore[reportUnusedFunction] - the tests'
             return
         state.tracing.uninstall()
         if state.pipecat:
-            from evalgent_sdk import _pipecat
+            from evalgent import _pipecat
 
             _pipecat.uninstall()
-        livekit = sys.modules.get("evalgent_sdk.livekit")
+        livekit = sys.modules.get("evalgent.livekit")
         if livekit is not None:
             livekit.uninstall()  # its transfer hook
         state.background.stop()

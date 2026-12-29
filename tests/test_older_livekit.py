@@ -29,8 +29,8 @@ from opentelemetry import trace
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-import evalgent_sdk
-from evalgent_sdk import livekit as evalgent_livekit
+import evalgent
+from evalgent import livekit as evalgent_livekit
 from lk_support import ROOM_SID, WeatherAgent, job, one_turn, run, session_for
 from support import AGENT_HZ, CALLER_HZ, Ingest, energy, ogg_channels, tone
 
@@ -40,7 +40,7 @@ RECORDING = f"/v1/calls/{ROOM_SID}/recording"
 
 @pytest.fixture
 def on(settings: None, ours: InMemorySpanExporter) -> None:
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
 
 
 @pytest.fixture
@@ -104,7 +104,7 @@ async def test_room_stamp_never_raises_into_livekit(
     """The client's own provider (the SDK joins it and stamps each span's room): LiveKit's job
     context failing however it may, LiveKit's span still starts and ends, unstamped."""
     trace.set_tracer_provider(TracerProvider())  # the client's own tracing
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
     assert evalgent_livekit.observe(job(), session_for(one_turn())) is True
     import livekit.agents as agents
     from livekit.agents.telemetry import tracer
@@ -116,7 +116,7 @@ async def test_room_stamp_never_raises_into_livekit(
     _no_job()
     with tracer.start_as_current_span("probe_span"):
         pass
-    assert evalgent_sdk.flush(5) is True
+    assert evalgent.flush(5) is True
     probe = [s for s in ours.get_finished_spans() if s.name == "probe_span"]
     assert len(probe) == 1
     assert dict(probe[0].attributes or {}).get("room_id") != ROOM_SID
@@ -141,9 +141,9 @@ async def test_sdk_stamps_the_room_before_1_8(
 ) -> None:
     """No provider of the client's (the SDK gives LiveKit its own): before 1.8.0 LiveKit
     doesn't name its spans' call, so the SDK stamps each with the room's SID as room_id."""
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
     await run(job(), session_for(one_turn()), WeatherAgent(), drain_s=0.3)
-    assert evalgent_sdk.flush(5) is True
+    assert evalgent.flush(5) is True
     scoped = [s for s in ours.get_finished_spans() if s.instrumentation_scope is not None]
     livekit_spans = [s for s in scoped if s.instrumentation_scope.name == "livekit-agents"]  # pyright: ignore[reportOptionalMemberAccess]
     assert livekit_spans
@@ -156,7 +156,7 @@ async def test_old_job_context_called_the_old_way(
     """Before 1.5.3 get_job_context takes no `required` (and raises outside a job): the SDK
     calls it the old way, and its room is stamped."""
     trace.set_tracer_provider(TracerProvider())  # the client's own: the SDK stamps rooms
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
     assert evalgent_livekit.observe(job(), session_for(one_turn())) is True
     import livekit.agents as agents
     from livekit.agents.telemetry import tracer
@@ -171,7 +171,7 @@ async def test_old_job_context_called_the_old_way(
     _no_job()
     with tracer.start_as_current_span("probe_span"):
         pass
-    assert evalgent_sdk.flush(5) is True
+    assert evalgent.flush(5) is True
     probe = [s for s in ours.get_finished_spans() if s.name == "probe_span"]
     assert dict(probe[0].attributes or {}).get("room_id") == "RM_old0001"
     assert calls
@@ -182,7 +182,7 @@ async def test_old_job_context_outside_a_job(
 ) -> None:
     """The old way outside a job: its RuntimeError is no job, quietly (no warning each span)."""
     trace.set_tracer_provider(TracerProvider())
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
     assert evalgent_livekit.observe(job(), session_for(one_turn())) is True
     import livekit.agents as agents
     from livekit.agents.telemetry import tracer
@@ -194,7 +194,7 @@ async def test_old_job_context_outside_a_job(
     _no_job()
     with tracer.start_as_current_span("probe_span"):
         pass
-    assert evalgent_sdk.flush(5) is True
+    assert evalgent.flush(5) is True
     assert [s.name for s in ours.get_finished_spans() if s.name == "probe_span"] == ["probe_span"]
 
 

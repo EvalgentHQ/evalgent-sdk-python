@@ -28,8 +28,8 @@ from typing import Any, Final, cast
 
 from opentelemetry.sdk.trace import Event, ReadableSpan
 
-from evalgent_sdk._config import Config, Redact
-from evalgent_sdk._setup import Setup, Tool
+from evalgent._config import Config, Redact
+from evalgent._setup import Setup, Tool
 
 __all__ = [
     "CONTENT_KEYS",
@@ -45,7 +45,7 @@ __all__ = [
     "redacted_setup",
 ]
 
-log = logging.getLogger("evalgent_sdk")
+log = logging.getLogger("evalgent")
 
 # Content attributes, by exact name: Pipecat's (its LLM, STT, TTS, tool and turn spans), the
 # OpenTelemetry GenAI conventions' and LiveKit's.

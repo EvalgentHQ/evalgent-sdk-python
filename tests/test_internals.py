@@ -16,9 +16,9 @@ from pipecat.frames.frames import InputAudioRawFrame
 from pipecat.processors.audio.audio_buffer_processor import AudioBufferProcessor
 from pipecat.processors.frame_processor import FrameDirection
 
-import evalgent_sdk
+import evalgent
 from compat.run_matrix import LIVEKIT, PIPECAT
-from evalgent_sdk import _pipecat
+from evalgent import _pipecat
 from lk_support import ROOM_SID, WeatherAgent, job, one_turn, run, session_for
 from pc_support import build
 from support import Ingest
@@ -31,7 +31,7 @@ async def test_recorder_always_passes_the_frame_on(
 ) -> None:
     """Pipecat's recorder's private state (``_recording``) unreadable, as in a Pipecat that
     renamed it: the frame still goes on to Pipecat's own recorder."""
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
     worker = build()
     recorder: Any = getattr(worker, _pipecat.CALL).recorder
     passed: list[object] = []
@@ -52,7 +52,7 @@ async def test_recorder_always_passes_the_frame_on(
 
 def test_livekit_recorder_imported_when_used() -> None:
     """RecorderIO (not part of LiveKit's documented surface) is imported where it is used."""
-    from evalgent_sdk import livekit as evalgent_livekit
+    from evalgent import livekit as evalgent_livekit
 
     assert not hasattr(evalgent_livekit, "RecorderIO")
 
@@ -72,8 +72,8 @@ async def test_livekit_without_its_recorder_the_call_goes_on(
             raise TypeError("another LiveKit's RecorderIO")
 
     monkeypatch.setattr(recorder_io, "RecorderIO", Broken)
-    assert evalgent_sdk.init() is True
-    with caplog.at_level(logging.WARNING, logger="evalgent_sdk"):
+    assert evalgent.init() is True
+    with caplog.at_level(logging.WARNING, logger="evalgent"):
         await run(job(), session_for(one_turn()), WeatherAgent(), drain_s=0.2)
     assert ingest.to("/v1/calls")
     assert ingest.to(f"/v1/calls/{ROOM_SID}/recording") == []
