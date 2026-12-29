@@ -32,7 +32,7 @@ import time
 import weakref
 from collections.abc import Callable, Mapping, Sequence
 from contextvars import ContextVar
-from typing import Any, Final, Literal
+from typing import Any, Final, Literal, cast
 
 import certifi
 import requests
@@ -58,6 +58,7 @@ PIPECAT: Final = "pipecat"  # Pipecat's tracers: "pipecat" and "pipecat.turn"
 LIVEKIT: Final = "livekit-agents"  # LiveKit's tracer
 _ALWAYS_ON: Final = ("AlwaysOnSampler", "ParentBased{root:AlwaysOnSampler")
 EXPORT_TIMEOUT_S: Final = 3.0  # one export to Evalgent, its retries included
+_EXPORTER_HEADERS: Final = frozenset({"content-type", "user-agent"})  # the OTLP exporter's own
 
 Scope = Callable[[str], bool]
 # A Pipecat worker's route: "own" (the SDK's provider: the client hadn't turned tracing on), "shared"
@@ -222,19 +223,33 @@ def _exporter(config: Config) -> SpanExporter:
     # credentials never come to Evalgent, and Evalgent's key never goes to it.
     # Everything else is given too, so the client's OTEL_EXPORTER_OTLP_* settings (its own
     # collector's CA, timeout, compression, credential provider) aren't read.
+    authorization = f"Bearer {config.api_key}"
+    session = requests.Session()
     exporter = OTLPSpanExporter(
         endpoint=f"{config.ingest_url}/v1/traces",
-        headers={"authorization": f"Bearer {config.api_key}"},
+        headers={"authorization": authorization},
         certificate_file=certifi.where(),
         timeout=EXPORT_TIMEOUT_S,  # retries included: a flush at exit can't wait 10 s
         compression=Compression.NoCompression,
-        session=requests.Session(),
+        session=session,
     )
     # The client's mutual-TLS certificate (OTEL_EXPORTER_OTLP_CLIENT_*), which the exporter
-    # reads when none is given, isn't Evalgent's: none is sent.
+    # reads when none is given, isn't Evalgent's: none is sent. Up to OpenTelemetry 1.45.2 the
+    # exporter keeps it on itself; from 1.45.3 on the session it was given.
     for name in ("_client_cert", "_client_certificate_file", "_client_key_file"):
         if hasattr(exporter, name):
             setattr(exporter, name, None)
+    session.cert = None
+    session.verify = certifi.where()
+    # From 1.45.3 the exporter adds the client's OTEL_EXPORTER_OTLP_HEADERS to the headers given
+    # (before, given headers replaced them): only the exporter's own and Evalgent's key are kept.
+    client: Any = getattr(exporter, "_client", None)
+    headers: Any = getattr(client, "_headers", None)
+    if isinstance(headers, dict):
+        given = cast("dict[str, str]", headers)
+        kept = {key: value for key, value in given.items() if key.lower() in _EXPORTER_HEADERS}
+        kept["authorization"] = authorization
+        client._headers = kept
     return exporter
 
 
