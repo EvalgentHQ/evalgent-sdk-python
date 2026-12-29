@@ -1,0 +1,10 @@
+# The versions the offline run and the golden captures were made with.
+pipecat-ai[openai]==1.12.0
+opentelemetry-sdk==1.45.1
+opentelemetry-exporter-otlp-proto-http==1.45.1
+# Evalgent's SDK from this checkout; the path is from this directory:
+#   cd examples/pipecat-agent && pip install -r requirements.txt
+# (Your own agent installs it as the README's Install says.)
+../..[pipecat]
+# agent.py only (real providers and the development runner):
+pipecat-ai[openai,silero,webrtc,runner]==1.12.0

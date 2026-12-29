@@ -1,0 +1,89 @@
+{
+  "about": "Setup documents as the SDK sends them, and their fingerprints (SHA-256 of the canonical JSON: keys sorted, no spaces, UTF-8). The SDK and the server both check these.",
+  "cases": [
+    {
+      "name": "empty",
+      "setup": {
+        "framework": "pipecat",
+        "tools": [],
+        "services": []
+      },
+      "setup_id": "caafb651769353c43608c87ef8f3714d68fa38ac9e53b71c1090731c51f536dc"
+    },
+    {
+      "name": "example agent",
+      "setup": {
+        "framework": "pipecat",
+        "tools": [
+          {
+            "name": "get_weather",
+            "description": "Get the current weather",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "city": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "city"
+              ]
+            }
+          }
+        ],
+        "services": [
+          {
+            "role": "llm",
+            "vendor": "openai",
+            "model": "gpt-4.1"
+          },
+          {
+            "role": "stt",
+            "vendor": "openai",
+            "model": "gpt-4o-transcribe",
+            "language": "en"
+          },
+          {
+            "role": "tts",
+            "vendor": "openai",
+            "model": "gpt-4o-mini-tts",
+            "voice": "alloy"
+          }
+        ],
+        "prompt": "You are a helpful voice assistant. Keep answers short."
+      },
+      "setup_id": "4e322994bb587ef4ee355db6b345eec7729bd65e00fcc726d661f302c8ad8e3f"
+    },
+    {
+      "name": "hindi, unordered input",
+      "setup": {
+        "framework": "pipecat",
+        "tools": [
+          {
+            "name": "a_tool",
+            "description": "first"
+          },
+          {
+            "name": "z_tool"
+          }
+        ],
+        "services": [
+          {
+            "role": "llm",
+            "vendor": "google",
+            "model": "gemini-2.5-flash"
+          },
+          {
+            "role": "tts",
+            "vendor": "elevenlabs",
+            "model": "eleven_flash_v2_5",
+            "voice": "Rachel",
+            "language": "hi"
+          }
+        ],
+        "prompt": "आप एक सहायक हैं।"
+      },
+      "setup_id": "ad4d895b5092998fdcdf3bfea4f4b0680b9e35c6f97c0bf1b9e5390fe5e2d30f"
+    }
+  ]
+}

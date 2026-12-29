@@ -1,0 +1,6 @@
+{
+  "description": "Each region's ingest address, as the SDK knows it (INGEST_URLS). Evalgent's server checks its own region settings against the same list, so a change is made to both.",
+  "regions": {
+    "us": "https://ingest.evalgent.com"
+  }
+}

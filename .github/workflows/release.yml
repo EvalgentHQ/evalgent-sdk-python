@@ -1,0 +1,71 @@
+# Publishes a release to PyPI with Trusted Publishing (OIDC): no API token is stored anywhere.
+# Runs only on a version tag (v1.2.3, v0.1.0b4, ...) and only in the `pypi` environment, so it
+# does nothing until PyPI and this repository are configured (RELEASING.md):
+#   1. On PyPI, add a trusted publisher for `evalgent-sdk`: this repository, workflow
+#      `release.yml`, environment `pypi`.
+#   2. In GitHub, create the `pypi` environment (Settings > Environments), with required
+#      reviewers if a human should approve each upload.
+# Until both exist the publish step fails closed (PyPI refuses the OIDC token).
+#
+# TODO(release): pin these actions to full commit SHAs (see the list in ci.yml).
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.11"
+      - name: The tag matches the package version
+        run: |
+          version="$(uv version --short)"
+          if [ "v${version}" != "${GITHUB_REF_NAME}" ]; then
+            echo "tag ${GITHUB_REF_NAME} doesn't match pyproject version ${version}" >&2
+            exit 1
+          fi
+      - run: uv build
+      - name: Nothing but the package in the distributions
+        run: |
+          python3 - <<'PY'
+          import glob, sys, tarfile, zipfile
+          bad = ("tests/", ".github/", "examples/", "RELEASING.md", "uv.lock")
+          names = []
+          for wheel in glob.glob("dist/*.whl"):
+              names += zipfile.ZipFile(wheel).namelist()
+          for sdist in glob.glob("dist/*.tar.gz"):
+              names += [n.split("/", 1)[-1] for n in tarfile.open(sdist).getnames()]
+          leaked = [n for n in names if n.startswith(bad)]
+          if leaked:
+              sys.exit(f"unexpected files in the distributions: {leaked}")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/project/evalgent-sdk/
+    permissions:
+      id-token: write  # Trusted Publishing's OIDC token; nothing else
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1

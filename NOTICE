@@ -1,0 +1,8 @@
+Evalgent SDK for Python
+Copyright 2026 Evalgent
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+examples/livekit-agent/lkfakes/ is copied from LiveKit Agents
+(https://github.com/livekit/agents), licensed under the Apache License, Version 2.0.
+See examples/livekit-agent/PROVENANCE.md for the exact sources.

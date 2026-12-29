@@ -1,0 +1,54 @@
+# Changelog
+
+Each release is on PyPI as `evalgent-sdk`; pin one with `evalgent-sdk==VERSION` (README).
+
+## 0.1.0b4 (2026-12-28)
+
+- **Apache License 2.0** (LICENSE and NOTICE ship with the package).
+- **Privacy switches** (README, Privacy and consent): `enabled=False` / `EVALGENT_ENABLED=false`
+  turns the SDK off entirely; `capture_content=False` strips transcripts, LLM messages, prompts
+  and tool arguments from the spans Evalgent gets; `redact=` a function to mask or drop any
+  attribute; `trace=False` sends no spans; `defer_upload=True` with
+  `evalgent_sdk.upload_recording(call)` uploads a recording only after consent (else deleted
+  after `defer_timeout_s`), plus `discard_recording(call)` and `abort_recording(call)`. A
+  Pipecat worker built with `enable_tracing=False` keeps it, and the SDK joins a tracer provider
+  already set instead of replacing it.
+- **Evalgent can say what your settings withheld**: each span Evalgent gets carries
+  `evalgent.privacy.content_withheld` (`capture_content=False`), `evalgent.privacy.redacted` and
+  `evalgent.privacy.redacted_keys` (the names, never the values, of the attributes `redact`
+  dropped or changed) and `evalgent.privacy.recording="off_by_customer"` (`record=False`), so
+  Observe shows "withheld (your SDK settings)" instead of "needs ...".
+- **`python -m evalgent_sdk verify`** (README, Check your setup): checks the switches, the key,
+  the ingest address, the connection, the agent's ID and the framework, each with a fix; also
+  `evalgent_sdk.verify()` in code. Switched off, it says so and sends nothing.
+- Recording upload links must be https; any other is refused.
+- `requests` 2.32.4 or newer (security fixes).
+
+## 0.1.0b3 (2026-12-27)
+
+- **The SDK finds Evalgent's US region by itself**: its built-in address is now
+  `https://ingest.evalgent.com`, so in production there's no address to set.
+- **Each call can name its agent**: `with evalgent_sdk.agent(agent_id):` around
+  building a Pipecat worker, or `observe(ctx, session, agent_id=...)` on LiveKit. One service can
+  run many agents; every call's spans, details, recording, phone line and setup carry its own.
+- Without one, a call's agent is the service's (`EVALGENT_AGENT_ID`), then LiveKit's dispatched
+  agent name, then the service's or program's name, which the SDK now flags once in your logs.
+- A setup is announced once per agent, not once per process.
+
+## 0.1.0b2 (2026-10-23)
+
+- **The key's setting is now `EVALGENT_OBS_API_KEY`** (was `EVALGENT_API_KEY`, the name
+  Evalgent's testing API uses for its own keys; an agent using both had them clash).
+  `EVALGENT_API_KEY` is no longer read. `init(api_key=...)` is unchanged.
+
+## 0.1.0b1 (2026-10-23)
+
+The first beta, for the testing phase.
+
+- Pipecat 0.0.55 and newer (traces from 0.0.68) and LiveKit Agents 1.2.3 and newer.
+- One line at start-up (`evalgent_sdk.init()`), and for LiveKit one per job
+  (`evalgent_livekit.observe(ctx, session)`): each call's traces, both sides of its audio, the
+  agent's setup, how the call ended and the phone line reach Evalgent.
+- Settings from the environment: `EVALGENT_API_KEY` (the one needed), `EVALGENT_AGENT_ID`,
+  `EVALGENT_AGENT_NAME`, `EVALGENT_BUILD`, `EVALGENT_ENVIRONMENT`, `EVALGENT_INGEST_URL` and
+  `EVALGENT_END_WAIT_S` (README, Settings).

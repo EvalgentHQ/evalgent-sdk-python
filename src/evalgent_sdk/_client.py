@@ -1,0 +1,272 @@
+"""Talking to Evalgent's ingest API: the announcement, a call's details, its recording.
+
+Each request is tried a few times on network errors, 429 and 5xx (with the same idempotency-key,
+so a repeat is answered, not stored twice) and never raises: a failure is logged without any
+content and the agent carries on.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import os
+import uuid
+from collections.abc import AsyncIterator, Mapping
+from typing import Any, Final, Literal, cast
+from urllib.parse import quote, urlsplit
+
+import httpx
+
+from evalgent_sdk._config import Config
+from evalgent_sdk._version import __version__
+
+__all__ = ["CHANNEL_MAP", "FORMATS", "Client", "Format"]
+
+log = logging.getLogger("evalgent_sdk")
+
+_TRIES: Final = 3
+_BACKOFF_S = 1.0  # doubled after each try
+_RETRY_AFTER_MAX_S: Final = 10.0
+_MULTIPART_MAX = 90 * 1024 * 1024  # under ingest's multipart limit; larger: an upload link
+_CHUNK: Final = 1024 * 1024
+# Both SDKs' stereo: the caller's audio on channel 0 (left), the agent's on channel 1 (right).
+CHANNEL_MAP: Final = {"0": "caller", "1": "agent"}
+
+Format = Literal["wav", "ogg"]
+# A recording's format: its file name and content type, as ingest reads them.
+FORMATS: Final[dict[str, tuple[str, str]]] = {
+    "wav": ("call.wav", "audio/wav"),  # Pipecat's recorder, 16-bit PCM
+    "ogg": ("call.ogg", "audio/ogg"),  # LiveKit's recorder, Opus
+}
+
+
+_LOCAL_HOSTS: Final = frozenset({"localhost", "127.0.0.1", "::1"})
+
+
+def _upload_url_ok(url: str) -> bool:
+    """An upload link the SDK will send a recording to: https only, or plain http to this
+    machine (a local Evalgent). Anything else (http to another host, another scheme, no host) is
+    refused, so a recording never leaves unencrypted."""
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname
+    except ValueError:
+        return False
+    if not host:
+        return False
+    if parts.scheme == "https":
+        return True
+    return parts.scheme == "http" and host.lower() in _LOCAL_HOSTS
+
+
+def _code(resp: httpx.Response) -> str:
+    try:
+        return str(resp.json()["error"]["code"])
+    except (ValueError, KeyError, TypeError):
+        return str(resp.status_code)
+
+
+def _retry_after(resp: httpx.Response) -> float:
+    try:
+        return min(float(resp.headers.get("retry-after", "0")), _RETRY_AFTER_MAX_S)
+    except ValueError:
+        return 0.0
+
+
+def _ok(resp: httpx.Response | None, what: str) -> bool:
+    if resp is None:
+        return False
+    if resp.status_code < 300:
+        return True
+    log.warning("evalgent: Evalgent refused %s (%s)", what, _code(resp))
+    return False
+
+
+async def _read(path: str) -> AsyncIterator[bytes]:
+    with open(path, "rb") as audio:  # noqa: ASYNC230 - the SDK's own thread, not the agent's loop
+        while chunk := audio.read(_CHUNK):
+            yield chunk
+
+
+class Client:
+    def __init__(self, config: Config) -> None:
+        self._config = config
+
+    def _http(self) -> httpx.AsyncClient:
+        return httpx.AsyncClient(
+            base_url=self._config.ingest_url,
+            headers={
+                "authorization": f"Bearer {self._config.api_key}",
+                "user-agent": f"evalgent-sdk/{__version__}",
+            },
+            timeout=self._config.timeout_s,
+        )
+
+    async def _send(
+        self,
+        what: str,
+        path: str,
+        *,
+        body: Mapping[str, Any] | None = None,
+        form: Mapping[str, str] | None = None,
+        file: str | None = None,
+        fmt: Format = "wav",
+        quiet: bool = False,
+    ) -> httpx.Response | None:
+        """POST, tried again on network errors, 429 and 5xx: the answer (any other status), or
+        None when Evalgent couldn't be reached."""
+        headers = {"idempotency-key": str(uuid.uuid4())}
+        delay = _BACKOFF_S
+        failure = ""
+        for attempt in range(1, _TRIES + 1):
+            wait = 0.0
+            try:
+                async with self._http() as http:
+                    if file is not None:
+                        name, content_type = FORMATS[fmt]
+                        with open(file, "rb") as audio:  # noqa: ASYNC230 - the SDK's thread
+                            files = {"file": (name, audio, content_type)}
+                            resp = await http.post(
+                                path, data=dict(form or {}), files=files, headers=headers
+                            )
+                    else:
+                        resp = await http.post(path, json=dict(body or {}), headers=headers)
+            except (httpx.HTTPError, RuntimeError) as exc:  # RuntimeError: e.g. at shutdown
+                failure = type(exc).__name__
+            except OSError as exc:  # the recording's file is gone
+                log.warning("evalgent: couldn't send %s (%s)", what, type(exc).__name__)
+                return None
+            else:
+                if resp.status_code != 429 and resp.status_code < 500:
+                    return resp
+                failure, wait = f"HTTP {resp.status_code}", _retry_after(resp)
+            log.debug("evalgent: sending %s, try %d failed (%s)", what, attempt, failure)
+            if attempt < _TRIES:
+                await asyncio.sleep(max(delay, wait))
+                delay *= 2
+        level = logging.DEBUG if quiet else logging.WARNING
+        log.log(level, "evalgent: couldn't send %s after %d tries (%s)", what, _TRIES, failure)
+        return None
+
+    async def started(self, payload: Mapping[str, Any]) -> Mapping[str, Any] | None:
+        """The start-up signal: Evalgent's reply when it answered (empty when it
+        refused, said as a warning: the key, say), None when it couldn't be reached (quietly:
+        it is tried again)."""
+        what = "the start-up signal"
+        path = f"/v1/agents/{quote(self._config.agent_id, safe='')}/started"
+        resp = await self._send(what, path, body=payload, quiet=True)
+        if resp is None:
+            return None
+        if not _ok(resp, what):
+            return {}
+        try:
+            reply: object = resp.json()
+        except ValueError:
+            return {}
+        return cast("Mapping[str, Any]", reply) if isinstance(reply, Mapping) else {}
+
+    async def announce(self, payload: Mapping[str, Any], agent_id: str | None = None) -> bool:
+        """An agent's setup (``agent_id``, else the service's own)."""
+        agent = agent_id or self._config.agent_id
+        path = f"/v1/agents/{quote(agent, safe='')}/announcements"
+        return _ok(await self._send("the announcement", path, body=payload), "the announcement")
+
+    async def call_details(self, details: Mapping[str, Any]) -> Mapping[str, Any] | None:
+        """The call's details; Evalgent's reply when it took them (it may ask for the call's
+        setup), else None."""
+        what = "the call's details"
+        resp = await self._send(what, "/v1/calls", body=details)
+        if not _ok(resp, what) or resp is None:
+            return None
+        try:
+            reply: object = resp.json()
+        except ValueError:
+            return {}
+        return cast("Mapping[str, Any]", reply) if isinstance(reply, Mapping) else {}
+
+    async def recording(
+        self,
+        call_id: str,
+        path: str,
+        *,
+        started_at: str | None,
+        fmt: Format = "wav",
+        agent_id: str | None = None,
+    ) -> bool:
+        """The call's stereo recording: in one request when small enough, else through an upload
+        link; for the call's agent (``agent_id``, else the service's own)."""
+        agent = agent_id or self._config.agent_id
+        size = os.path.getsize(path)  # noqa: ASYNC240 - the SDK's own thread
+        target = f"/v1/calls/{quote(call_id, safe='')}/recording"
+        if size <= _MULTIPART_MAX:
+            form = {
+                "channel_map": json.dumps(CHANNEL_MAP),
+                "agent_id": agent,
+                "format": fmt,
+            }
+            if started_at:
+                form["recording_started_at"] = started_at
+            resp = await self._send("the recording", target, form=form, file=path, fmt=fmt)
+            if resp is None or resp.status_code != 413:  # too large for this org: a link
+                return _ok(resp, "the recording")
+        return await self._uploaded(target, path, size, started_at, fmt, agent)
+
+    async def _uploaded(
+        self, target: str, path: str, size: int, started_at: str | None, fmt: Format, agent: str
+    ) -> bool:
+        content_type = FORMATS[fmt][1]
+        link = await self._send(
+            "the upload link",
+            "/v1/uploads",
+            body={"content_type": content_type, "size_bytes": size},
+        )
+        if not _ok(link, "the upload link") or link is None:
+            return False
+        try:
+            upload = link.json()
+            upload_id, url = str(upload["upload_id"]), str(upload["upload_url"])
+            extra = {str(k): str(v) for k, v in dict(upload.get("headers") or {}).items()}
+        except (ValueError, KeyError, TypeError, AttributeError):
+            log.warning("evalgent: the upload link couldn't be read")
+            return False
+        if not _upload_url_ok(url):
+            log.warning("evalgent: the upload link isn't https; the recording wasn't uploaded")
+            return False
+        if not await self._put(url, path, size, content_type, extra):
+            return False
+        body: dict[str, Any] = {
+            "upload_id": upload_id,
+            "format": fmt,
+            "channel_map": dict(CHANNEL_MAP),
+            "agent_id": agent,
+        }
+        if started_at:
+            body["recording_started_at"] = started_at
+        return _ok(await self._send("the recording", target, body=body), "the recording")
+
+    async def _put(
+        self, url: str, path: str, size: int, content_type: str, headers: Mapping[str, str]
+    ) -> bool:
+        """The file to the storage link (no Evalgent key on it), streamed with its length."""
+        sent = {"content-type": content_type, **headers, "content-length": str(size)}
+        delay = _BACKOFF_S
+        failure = ""
+        for attempt in range(1, _TRIES + 1):
+            try:
+                async with httpx.AsyncClient(timeout=httpx.Timeout(self._config.timeout_s)) as http:
+                    resp = await http.put(url, content=_read(path), headers=sent)
+            except (httpx.HTTPError, OSError, RuntimeError) as exc:
+                failure = type(exc).__name__
+            else:
+                if resp.status_code < 300:
+                    return True
+                failure = f"HTTP {resp.status_code}"
+                if resp.status_code < 500 and resp.status_code != 429:
+                    break
+            log.debug("evalgent: uploading the recording, try %d failed (%s)", attempt, failure)
+            if attempt < _TRIES:
+                await asyncio.sleep(delay)
+                delay *= 2
+        log.warning("evalgent: couldn't upload the recording (%s)", failure)
+        return False
