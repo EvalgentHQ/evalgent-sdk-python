@@ -14,7 +14,7 @@ Each release is on PyPI as `evalgent`; pin one with `evalgent==VERSION` (README)
 - A call refused for its agent is logged with what it means (the agent isn't added yet, or
   Monitoring is off) instead of as a problem with the key.
 
-## 0.1.0b5 (unreleased)
+## 0.1.0b5 (2026-12-30)
 
 - **SDK keys start with `ev_`**: the SDK takes only Evalgent SDK keys (`ev_` and 48 lowercase
   letters and digits; create one in Settings › API keys). Older `evg_…` keys are refused, by the
