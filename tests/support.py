@@ -157,6 +157,7 @@ class Ingest:
     sent: list[Sent] = field(default_factory=lambda: [])
     status: dict[str, int] = field(default_factory=lambda: {})  # by path prefix
     once: dict[str, int] = field(default_factory=lambda: {})  # by path, answered once
+    refuse: dict[str, tuple[int, str]] = field(default_factory=lambda: {})  # by path prefix
     delay_s: float = 0.0
     asks: bool | list[bool | None] | None = False
     started: str = "received"  # the start-up signal's reply
@@ -181,6 +182,9 @@ class Ingest:
         path = request.url.path
         if path in self.once:
             return httpx.Response(self.once.pop(path), json={"error": {"code": "refused"}})
+        for prefix, (status, code) in self.refuse.items():
+            if path.startswith(prefix):
+                return httpx.Response(status, json={"error": {"code": code}})
         for prefix, status in self.status.items():
             if path.startswith(prefix):
                 return httpx.Response(status, json={"error": {"code": "unavailable"}})

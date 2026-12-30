@@ -11,6 +11,15 @@ it isn't asked for (unless the same filled-in prompt runs 3 calls). A reply
 without the field, or details that weren't taken, announce
 nothing. With ``prompt_template=``, the template is the prompt and the setup is announced at
 once, at the first call. At most ``REMEMBERED`` setups sent are remembered per process.
+
+**An agent whose calls Evalgent refuses** (403 ``agent_not_onboarded``: not added yet;
+``agent_monitoring_off``: Monitoring switched off) still has its setup taken, so Evalgent can
+show it before the agent is added or switched on. Evalgent can't count such an agent's calls, so
+the SDK counts them itself, by the same rule: once ``REFUSED_ANNOUNCE_AFTER_CALLS`` refused calls
+(3) in this process have run the same setup, that setup is sent, and then nothing more for that
+agent for ``REFUSED_RETRY_S`` (an hour), whatever the answer, so a refused announcement doesn't
+repeat with every call and a setup changed later still arrives. The refused calls themselves
+are dropped, as before.
 """
 
 from __future__ import annotations
@@ -32,7 +41,7 @@ from pathlib import Path
 from typing import Any, Final
 
 from evalgent import _consent
-from evalgent._client import Client, Format
+from evalgent._client import REFUSED_AGENT, Client, Format
 from evalgent._config import Config
 from evalgent._privacy import redacted_setup
 from evalgent._setup import Setup
@@ -40,6 +49,8 @@ from evalgent._version import __version__
 
 __all__ = [
     "PREFIX",
+    "REFUSED_ANNOUNCE_AFTER_CALLS",
+    "REFUSED_RETRY_S",
     "REMEMBERED",
     "Announcer",
     "Recording",
@@ -57,6 +68,12 @@ __all__ = [
 log = logging.getLogger("evalgent")
 
 REMEMBERED = 100  # setups sent, kept per process (the oldest forgotten)
+# An agent whose calls Evalgent refuses: its setup sent once this many refused calls ran it,
+# then nothing more for that agent for REFUSED_RETRY_S.
+REFUSED_ANNOUNCE_AFTER_CALLS = 3
+REFUSED_RETRY_S = 3600.0
+_REFUSED_COUNTED: Final = 1000  # setups of refused calls counted, per process (oldest forgotten)
+_clock = time.monotonic  # REFUSED_RETRY_S's clock (a test's own)
 _POLL_S: Final = 0.02
 _LEFTOVER_AGE_S: Final = 24 * 3600
 PREFIX: Final = "evalgent-"
@@ -151,6 +168,9 @@ class Announcer:
         # Sent, the oldest first, and on their way: by agent and setup.
         self._announced: OrderedDict[tuple[str, str], None] = OrderedDict()
         self._announcing: dict[tuple[str, str], asyncio.Future[bool]] = {}
+        # Refused calls by agent and setup; when each refused agent's setup was last tried.
+        self._refused_calls: OrderedDict[tuple[str, str], int] = OrderedDict()
+        self._refused_tried: OrderedDict[str, float] = OrderedDict()
 
     def sdk(self) -> dict[str, str]:
         """Which SDK sends (``client_details``): on every call's details as ``client``, and in
@@ -175,6 +195,37 @@ class Announcer:
             return
         if reply is not None and reply.get("announce_setup") is True:
             await self.announce(setup, agent_id)
+
+    async def refused(self, setup: Setup, code: str | None, agent_id: str | None = None) -> None:
+        """After a call's details were refused for its agent (``REFUSED_AGENT``): the setup
+        once ``REFUSED_ANNOUNCE_AFTER_CALLS`` refused calls ran it, at most once per agent in
+        ``REFUSED_RETRY_S``. With a prompt template it was sent at the first call already.
+        Never raises."""
+        if code not in REFUSED_AGENT or not self.config.announce or self.templating:
+            return
+        try:
+            agent = agent_id or self.config.agent_id
+            key = (agent, setup.fingerprint)
+            if key in self._announced:
+                return
+            calls = self._refused_calls.pop(key, 0) + 1
+            self._refused_calls[key] = calls
+            while len(self._refused_calls) > _REFUSED_COUNTED:
+                self._refused_calls.popitem(last=False)
+            if calls < REFUSED_ANNOUNCE_AFTER_CALLS:
+                return
+            tried = self._refused_tried.get(agent)
+            now = _clock()
+            if tried is not None and now - tried < REFUSED_RETRY_S:
+                return
+            self._refused_tried.pop(agent, None)
+            self._refused_tried[agent] = now
+            while len(self._refused_tried) > REMEMBERED:
+                self._refused_tried.popitem(last=False)
+            sent = await self.announce(setup, agent)
+            log.debug("evalgent: a refused agent's setup was %s", "sent" if sent else "not sent")
+        except Exception as exc:
+            log.debug("evalgent: a refused agent's setup wasn't sent (%s)", type(exc).__name__)
 
     async def announce(self, setup: Setup, agent_id: str | None = None) -> bool:
         """The setup for ``agent_id``, unless this process already sent it. Never raises."""
@@ -235,13 +286,14 @@ async def end(
     agent_id: str | None = None,
 ) -> None:
     """A call's end, on the SDK's loop: a templated setup first (at the first call), the
-    call's details, the setup if Evalgent asks for it, then the recording; all for the call's
+    call's details, the setup if Evalgent asks for it (or, for an agent whose calls it refuses,
+    once enough refused calls ran it), then the recording; all for the call's
     agent (``agent_id``, else the service's own)."""
     config, client = announcer.config, announcer.client
     agent = agent_id or config.agent_id
     if setup is not None:
         await announcer.at_first_call(setup, agent)
-    reply = await client.call_details(
+    answer = await client.call_answer(
         details(
             config,
             call_id,
@@ -254,7 +306,8 @@ async def end(
         )
     )
     if setup is not None:
-        await announcer.asked(setup, reply, agent)
+        await announcer.asked(setup, answer.reply, agent)
+        await announcer.refused(setup, answer.refused, agent)
     # Consent last: a discarded or aborted call's recording is never sent; with defer_upload,
     # only once upload_recording() says so (the details above aren't held up for it).
     if recording is not None and await _consent.allows(call_id, config):

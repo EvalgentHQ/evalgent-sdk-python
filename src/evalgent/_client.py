@@ -13,6 +13,7 @@ import logging
 import os
 import uuid
 from collections.abc import AsyncIterator, Mapping
+from dataclasses import dataclass
 from typing import Any, Final, Literal, cast
 from urllib.parse import quote, urlsplit
 
@@ -21,7 +22,15 @@ import httpx
 from evalgent._config import Config
 from evalgent._version import __version__
 
-__all__ = ["CHANNEL_MAP", "FORMATS", "Client", "Format", "refusal"]
+__all__ = [
+    "CHANNEL_MAP",
+    "FORMATS",
+    "REFUSED_AGENT",
+    "CallAnswer",
+    "Client",
+    "Format",
+    "refusal",
+]
 
 log = logging.getLogger("evalgent")
 
@@ -83,6 +92,17 @@ _KEY_REFUSALS: Final[Mapping[str, str]] = {
 }
 
 
+# Refusals of a call's data for its agent, not the key: Evalgent doesn't keep this agent's calls
+# (yet). Its setup is still taken (see ``_calls.Announcer.refused``).
+_AGENT_REFUSALS: Final[Mapping[str, str]] = {
+    "agent_not_onboarded": "the agent isn't added in Evalgent yet, so its calls aren't kept: "
+    "add it in Evalgent",
+    "agent_monitoring_off": "Monitoring is off for this agent in Evalgent, so its calls aren't "
+    "kept: turn it on in Evalgent",
+}
+REFUSED_AGENT: Final = frozenset(_AGENT_REFUSALS)
+
+
 def refusal(status: int, code: str) -> str | None:
     """What a 401 or 403 from Evalgent means for the key, said plainly; None for any other
     answer. An unknown code still says what to check."""
@@ -109,7 +129,8 @@ def _ok(resp: httpx.Response | None, what: str) -> bool:
     if resp.status_code < 300:
         return True
     code = _code(resp)
-    plainly = refusal(resp.status_code, code)
+    plainly = _AGENT_REFUSALS.get(code) if resp.status_code == 403 else None
+    plainly = plainly or refusal(resp.status_code, code)
     if plainly is not None:
         log.warning("evalgent: Evalgent refused %s (%s): %s", what, code, plainly)
     else:
@@ -121,6 +142,15 @@ async def _read(path: str) -> AsyncIterator[bytes]:
     with open(path, "rb") as audio:  # noqa: ASYNC230 - the SDK's own thread, not the agent's loop
         while chunk := audio.read(_CHUNK):
             yield chunk
+
+
+@dataclass(frozen=True)
+class CallAnswer:
+    """Evalgent's answer to a call's details: its reply when it took them, else None; and the
+    error code when it refused them with 403."""
+
+    reply: Mapping[str, Any] | None
+    refused: str | None = None
 
 
 class Client:
@@ -209,15 +239,22 @@ class Client:
     async def call_details(self, details: Mapping[str, Any]) -> Mapping[str, Any] | None:
         """The call's details; Evalgent's reply when it took them (it may ask for the call's
         setup), else None."""
+        return (await self.call_answer(details)).reply
+
+    async def call_answer(self, details: Mapping[str, Any]) -> CallAnswer:
+        """The call's details, with Evalgent's answer: its reply when it took them, or the code
+        of its 403 when it refused them (an agent it doesn't keep calls for, say)."""
         what = "the call's details"
         resp = await self._send(what, "/v1/calls", body=details)
-        if not _ok(resp, what) or resp is None:
-            return None
+        if resp is None:
+            return CallAnswer(None)
+        if not _ok(resp, what):
+            return CallAnswer(None, _code(resp) if resp.status_code == 403 else None)
         try:
             reply: object = resp.json()
         except ValueError:
-            return {}
-        return cast("Mapping[str, Any]", reply) if isinstance(reply, Mapping) else {}
+            return CallAnswer({})
+        return CallAnswer(cast("Mapping[str, Any]", reply) if isinstance(reply, Mapping) else {})
 
     async def recording(
         self,

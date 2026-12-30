@@ -2,6 +2,18 @@
 
 Each release is on PyPI as `evalgent`; pin one with `evalgent==VERSION` (README).
 
+## 0.1.0b6 (unreleased)
+
+- **An agent not yet added in Evalgent, or with Monitoring off, still has its setup sent**:
+  Evalgent refuses such an agent's calls (403 `agent_not_onboarded` or `agent_monitoring_off`)
+  but now takes its setup (prompt, tools and services), so you can see it before you add the
+  agent or switch it on. As for every setup, a prompt filled in with a caller's details isn't
+  sent unless the same one repeats: the SDK sends the setup once 3 refused calls in the process
+  have run it, then nothing more for that agent for an hour, whatever Evalgent answers. The
+  refused calls are still dropped, and the send never holds up your agent.
+- A call refused for its agent is logged with what it means (the agent isn't added yet, or
+  Monitoring is off) instead of as a problem with the key.
+
 ## 0.1.0b5 (unreleased)
 
 - **SDK keys start with `ev_`**: the SDK takes only Evalgent SDK keys (`ev_` and 48 lowercase

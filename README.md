@@ -8,8 +8,8 @@ Agents voice agent takes reaches [Evalgent](https://evalgent.com) for testing an
 ## Install
 
 ```bash
-pip install "evalgent[pipecat]>=0.1.0b5"   # Pipecat
-pip install "evalgent[livekit]>=0.1.0b5"   # LiveKit Agents
+pip install "evalgent[pipecat]>=0.1.0b6"   # Pipecat
+pip install "evalgent[livekit]>=0.1.0b6"   # LiveKit Agents
 ```
 
 Python 3.11+. Pipecat 0.0.68+ or LiveKit Agents 1.2.3+.

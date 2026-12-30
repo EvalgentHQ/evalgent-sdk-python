@@ -103,7 +103,9 @@ def init(
     and sent. A setup is announced when Evalgent asks for it, once 3 calls have run it,
     so a prompt filled in with a caller's details isn't sent unless the same one repeats in 3
     calls; give ``prompt_template`` (the prompt as written, before it is filled in) to have it
-    announced at the first call.
+    announced at the first call. An agent whose calls Evalgent refuses (not added yet, or
+    Monitoring off) has its setup announced by the same rule, the SDK counting its refused
+    calls itself (at most once an hour per agent).
     ``end_wait_s`` (default 5) is how long a call's end waits for its sends before they carry
     on in the background. ``ingest_url`` (else ``EVALGENT_INGEST_URL``) overrides Evalgent's
     default ingest address: for another region, a local run or a self-hosted Evalgent.
