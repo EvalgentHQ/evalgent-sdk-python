@@ -1,6 +1,6 @@
 """A Pipecat voice agent observed by Evalgent's SDK (real providers; needs their API keys).
 
-    EVALGENT_OBS_API_KEY=evg_... OPENAI_API_KEY=... python agent.py
+    EVALGENT_OBS_API_KEY=ev_... OPENAI_API_KEY=... python agent.py
 
 Only the key is needed: the agent is named after the program (``agent``) unless
 EVALGENT_AGENT_ID (or OTEL_SERVICE_NAME) names it; EVALGENT_BUILD is optional.

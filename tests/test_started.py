@@ -174,6 +174,25 @@ def test_started_refused_key_said_once(
     assert KEY not in caplog.text
 
 
+def test_started_wrong_kind_of_key_said_plainly(
+    settings: None,
+    started: None,
+    ingest: Ingest,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A key Evalgent won't take for sending calls (403): the warning says to use an SDK key.
+    The key's text no longer says its kind, so this is where a wrong kind shows."""
+    monkeypatch.setattr(_calls, "STARTED_FIRST_WAIT_S", 0.01)
+    ingest.once[STARTED] = 403
+    with caplog.at_level(logging.WARNING, logger="evalgent"):
+        assert evalgent.init() is True
+        _signal()
+    assert "SDK key" in caplog.text
+    assert "Settings \u203a API keys" in caplog.text
+    assert KEY not in caplog.text
+
+
 def test_framework_from_what_the_agent_imported() -> None:
     """The framework the agent imported, else the one installed; none: no signal."""
     imported = {"livekit.agents": object()}
@@ -205,7 +224,7 @@ def test_no_framework_no_signal(
 def test_start_up_needs_only_the_key(
     started: None, ingest: Ingest, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The start-up line with only the key (the region's address, the program's name): the signal
+    """The start-up line with only the key (the default address, the program's name): the signal
     names the agent by the program."""
     monkeypatch.setenv("EVALGENT_OBS_API_KEY", KEY)
     monkeypatch.setattr(sys, "argv", ["/srv/app/booking_agent.py"])

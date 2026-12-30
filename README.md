@@ -8,19 +8,19 @@ Agents voice agent takes reaches [Evalgent](https://evalgent.com) for testing an
 ## Install
 
 ```bash
-pip install "evalgent[pipecat]>=0.1.0b4"   # Pipecat
-pip install "evalgent[livekit]>=0.1.0b4"   # LiveKit Agents
+pip install "evalgent[pipecat]>=0.1.0b5"   # Pipecat
+pip install "evalgent[livekit]>=0.1.0b5"   # LiveKit Agents
 ```
 
 Python 3.11+. Pipecat 0.0.68+ or LiveKit Agents 1.2.3+.
 
 ## Quickstart
 
-Set your ingest key (from Evalgent: Settings › API Keys) and the agent's ID (the ID you gave
-the agent in Evalgent):
+Set your SDK key (create one in Evalgent: Settings › API keys) and the agent's ID (the ID you
+gave the agent in Evalgent):
 
 ```bash
-export EVALGENT_OBS_API_KEY="evg_us_ing_…"
+export EVALGENT_OBS_API_KEY="ev_…"
 export EVALGENT_AGENT_ID="your-agent-id"
 ```
 
@@ -46,6 +46,9 @@ async def entrypoint(ctx: JobContext) -> None:
     evalgent_livekit.observe(ctx, session)  # before session.start()
     await session.start(agent=MyAgent(), room=ctx.room)
 ```
+
+SDK keys start with `ev_`. Older `evg_…` keys no longer work: create an SDK key, and use
+`evalgent` 0.1.0b5 or newer (earlier releases don't accept `ev_` keys).
 
 Check the setup:
 

@@ -18,7 +18,7 @@ from support import AGENT, KEY
 
 REMOTE = "https://ingest.example.com"
 STARTED = f"{REMOTE}/v1/agents/{AGENT}/started"
-MGMT = "evg_us_mgt_" + "a" * 16 + "_" + "b" * 32
+OLD_KEY = "evg_us_mgt_" + "a" * 16 + "_" + "b" * 32
 
 
 def _env(**extra: str) -> dict[str, str]:
@@ -43,7 +43,7 @@ def _check(result: _verify.VerifyResult, name: str) -> _verify.Check:
 def _no_key_anywhere(result: _verify.VerifyResult) -> None:
     text = result.report() + result.to_json()
     assert KEY not in text
-    assert KEY.split("_")[3] not in text  # not even the public part
+    assert KEY[3:19] not in text  # not even the public part
 
 
 def test_success(httpx_mock: HTTPXMock) -> None:
@@ -56,7 +56,7 @@ def test_success(httpx_mock: HTTPXMock) -> None:
     assert result.agent_status == "received"
     assert result.agent_id == AGENT
     assert result.agent_id_source == "explicit"
-    assert _check(result, "key").message.startswith("evg_us_ing_…")
+    assert _check(result, "key").message.startswith("ev_…")
     _no_key_anywhere(result)
     [request] = httpx_mock.get_requests()
     assert request.headers["authorization"] == f"Bearer {KEY}"
@@ -100,16 +100,47 @@ def test_malformed_key() -> None:
     assert bad not in result.report() + result.to_json()
 
 
-def test_management_key() -> None:
-    result = _run(_env(EVALGENT_OBS_API_KEY=MGMT))
+def test_old_key_refused(httpx_mock: HTTPXMock) -> None:
+    """An old evg_ key: the SDK-key message, and nothing sent."""
+    result = _run(_env(EVALGENT_OBS_API_KEY=OLD_KEY))
     key = _check(result, "key")
     assert key.status == "fail"
-    assert "management" in key.message
-    assert key.message.startswith("evg_us_mgt_…")
-    assert MGMT not in result.report() + result.to_json()
+    assert key.message == (
+        "EVALGENT_OBS_API_KEY isn't an Evalgent SDK key (they start with ev_). Create one in "
+        "Settings \u203a API keys, and upgrade the evalgent package if you have an older key."
+    )
+    assert OLD_KEY not in result.report() + result.to_json()
+    assert _check(result, "connection").status == "skip"
+    assert httpx_mock.get_requests() == []
 
 
-def test_default_address_from_region(httpx_mock: HTTPXMock) -> None:
+@pytest.mark.parametrize(
+    ("status", "code", "said"),
+    [
+        (403, "insufficient_scope", "isn't an SDK key"),
+        (403, "wrong_key_type", "isn't an SDK key"),
+        (403, "forbidden", "SDK key"),
+        (401, "invalid_api_key", "copy it again"),
+        (401, "api_key_invalid", "copy it again"),
+        (401, "HTTP 401", "copy it again"),
+    ],
+)
+def test_wrong_kind_of_key_from_evalgents_answer(
+    httpx_mock: HTTPXMock, status: int, code: str, said: str
+) -> None:
+    """The key's text no longer says its kind: Evalgent's 401/403 does, said plainly."""
+    body = {"error": {"code": code, "message": "no"}} if not code.startswith("HTTP") else {}
+    httpx_mock.add_response(status_code=status, json=body)
+    result = _run(_env())
+    connection = _check(result, "connection")
+    assert connection.status == "fail"
+    assert connection.fix is not None
+    assert said in connection.fix
+    assert "Settings \u203a API keys" in connection.fix
+    _no_key_anywhere(result)
+
+
+def test_default_address(httpx_mock: HTTPXMock) -> None:
     httpx_mock.add_response(
         url=f"https://ingest.evalgent.com/v1/agents/{AGENT}/started",
         status_code=202,

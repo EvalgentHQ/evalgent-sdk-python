@@ -32,7 +32,7 @@ def test_config_from_the_environment(settings: None, monkeypatch: pytest.MonkeyP
 
 
 def test_config_arguments_win_over_the_environment(settings: None) -> None:
-    other = "evg_in_ing_" + "c" * 16 + "_" + "d" * 32
+    other = "ev_" + "c" * 16 + "d" * 32
     config = load(
         api_key=other,
         agent_id="admissions-bot",
@@ -105,6 +105,12 @@ def test_config_environment_names_as_the_server_reads_them() -> None:
         ("EVALGENT_OBS_API_KEY", ""),
         ("EVALGENT_OBS_API_KEY", "sk-not-ours"),
         ("EVALGENT_OBS_API_KEY", "evg_us_xyz_abc_def"),
+        ("EVALGENT_OBS_API_KEY", "evg_us_ing_" + "a" * 16 + "_" + "b" * 32),  # an old key
+        ("EVALGENT_OBS_API_KEY", "ev_" + "a" * 47),  # one short
+        ("EVALGENT_OBS_API_KEY", "ev_" + "a" * 49),  # one long
+        ("EVALGENT_OBS_API_KEY", "ev_" + "A" * 48),  # base32 is lowercase here
+        ("EVALGENT_OBS_API_KEY", "ev_" + "a" * 16 + "_" + "b" * 32),  # no separator
+        ("EVALGENT_OBS_API_KEY", "ev_" + "1" * 48),  # 0, 1, 8, 9 aren't base32
         ("EVALGENT_AGENT_ID", "Admissions Bot"),
         ("EVALGENT_AGENT_ID", "-x"),  # a single "x" is an ID now
         ("EVALGENT_INGEST_URL", "ingest.example.com"),
@@ -130,12 +136,26 @@ def test_config_bad_setting_refused(
     assert KEY not in str(caught.value)
 
 
-def test_config_management_key_refused_plainly(
-    settings: None, monkeypatch: pytest.MonkeyPatch
+OLD_KEY = "evg_us_ing_" + "a" * 16 + "_" + "b" * 32
+WANTED = (
+    "EVALGENT_OBS_API_KEY isn't an Evalgent SDK key (they start with ev_). Create one in "
+    "Settings \u203a API keys, and upgrade the evalgent package if you have an older key."
+)
+
+
+@pytest.mark.parametrize("value", ["", "sk-not-ours", OLD_KEY, "evg_us_mgt_" + "a" * 48])
+def test_config_not_an_sdk_key_said_plainly(
+    settings: None, monkeypatch: pytest.MonkeyPatch, value: str
 ) -> None:
-    monkeypatch.setenv("EVALGENT_OBS_API_KEY", "evg_us_mgt_" + "a" * 16 + "_" + "b" * 32)
-    with pytest.raises(ConfigError, match="management key"):
+    """Missing, someone else's or an old evg_ key: one message, what to do, never the value."""
+    if value:
+        monkeypatch.setenv("EVALGENT_OBS_API_KEY", value)
+    else:
+        monkeypatch.delenv("EVALGENT_OBS_API_KEY")
+    with pytest.raises(ConfigError) as caught:
         load()
+    assert str(caught.value) == WANTED
+    assert not value or value not in str(caught.value)
 
 
 @pytest.mark.parametrize(
@@ -255,17 +275,15 @@ async def test_record_function_asked_per_call(monkeypatch: pytest.MonkeyPatch) -
     assert time.monotonic() - started < 1
 
 
-# ----------------------------------------------------------------------------- region addresses
-# The ingest address from the key's region (evg_{region}_ing_...): the onboarding screen no
-# longer shows EVALGENT_INGEST_URL; it and ingest_url= stay as overrides.
-
-OTHER_REGION_KEY = "evg_eu_ing_" + "a" * 16 + "_" + "b" * 32  # a region the SDK doesn't know
+# ----------------------------------------------------------------------------- the address
+# An SDK key names no region: the default region's ingest address, unless EVALGENT_INGEST_URL or
+# ingest_url= gives another (another region, local runs, self-hosted).
 
 
-def test_config_ingest_url_from_the_keys_region(
+def test_config_ingest_url_is_the_default_regions(
     settings: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A us key and no address: the us region's ingest address, Evalgent's region config's
+    """No address given: the us region's, Evalgent's region config's
     (tests/fixtures/sdk/ingest_urls.json, which Evalgent's server checks its region
     config against)."""
     monkeypatch.delenv("EVALGENT_INGEST_URL")
@@ -276,27 +294,26 @@ def test_config_ingest_url_from_the_keys_region(
     assert load().ingest_url == vectors["regions"]["us"].rstrip("/")
 
 
-def test_config_ingest_url_override_wins(settings: None, monkeypatch: pytest.MonkeyPatch) -> None:
-    """EVALGENT_INGEST_URL, then ingest_url=, win over the region's address (local runs,
-    self-hosted)."""
+def test_config_ingest_url_override_wins(settings: None) -> None:
+    """EVALGENT_INGEST_URL, then ingest_url=, win over the default address (another region,
+    local runs, self-hosted)."""
     assert load().ingest_url == INGEST  # the settings fixture's EVALGENT_INGEST_URL
     assert load(ingest_url="http://ingest.localhost:8090").ingest_url == (
         "http://ingest.localhost:8090"
     )
-    monkeypatch.setenv("EVALGENT_OBS_API_KEY", OTHER_REGION_KEY)
-    assert load().ingest_url == INGEST  # an unknown region with an address: fine
+    assert load(ingest_url="https://ingest.eu.example.com").ingest_url == (
+        "https://ingest.eu.example.com"
+    )
 
 
-def test_init_unknown_region_needs_the_ingest_url(
+def test_init_old_key_leaves_the_agent_as_it_was(
     settings: None, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """A region the SDK has no address for, and none given: a clear error, and the agent left
-    as it was (init() is False)."""
-    monkeypatch.setenv("EVALGENT_OBS_API_KEY", OTHER_REGION_KEY)
-    monkeypatch.delenv("EVALGENT_INGEST_URL")
+    """An old evg_ key: the SDK-key message, and the agent left as it was (init() is False)."""
+    monkeypatch.setenv("EVALGENT_OBS_API_KEY", OLD_KEY)
     before = vars(PipelineWorker)["__init__"]
     with caplog.at_level(logging.ERROR, logger="evalgent"):
         assert evalgent.init() is False
     assert vars(PipelineWorker)["__init__"] is before
-    assert "EVALGENT_INGEST_URL is needed for region eu" in caplog.text
-    assert OTHER_REGION_KEY not in caplog.text
+    assert "isn't an Evalgent SDK key (they start with ev_)" in caplog.text
+    assert OLD_KEY not in caplog.text

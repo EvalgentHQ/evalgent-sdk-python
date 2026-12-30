@@ -24,7 +24,7 @@ sys.path.insert(0, str(REPO / "examples" / "pipecat-agent"))  # fakes.py
 INGEST = "http://ingest.localhost"
 CALLER_HZ = 440
 AGENT_HZ = 880
-KEY = "evg_us_ing_" + "a" * 16 + "_" + "b" * 32
+KEY = "ev_" + "a" * 16 + "b" * 32  # an SDK key: ev_, 16-character public ID, 32-character secret
 AGENT = "pipecat-example"
 
 

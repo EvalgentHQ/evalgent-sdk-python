@@ -105,8 +105,8 @@ def init(
     calls; give ``prompt_template`` (the prompt as written, before it is filled in) to have it
     announced at the first call.
     ``end_wait_s`` (default 5) is how long a call's end waits for its sends before they carry
-    on in the background. ``ingest_url`` (else ``EVALGENT_INGEST_URL``) overrides the key's
-    region's ingest address: for a local run or a self-hosted Evalgent.
+    on in the background. ``ingest_url`` (else ``EVALGENT_INGEST_URL``) overrides Evalgent's
+    default ingest address: for another region, a local run or a self-hosted Evalgent.
     ``agent_name`` (else ``EVALGENT_AGENT_NAME``) is an optional readable name, shown in
     Evalgent beside the agent's ID; up to 100 characters, sent only when the process starts.
 

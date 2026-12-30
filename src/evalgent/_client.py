@@ -21,7 +21,7 @@ import httpx
 from evalgent._config import Config
 from evalgent._version import __version__
 
-__all__ = ["CHANNEL_MAP", "FORMATS", "Client", "Format"]
+__all__ = ["CHANNEL_MAP", "FORMATS", "Client", "Format", "refusal"]
 
 log = logging.getLogger("evalgent")
 
@@ -67,6 +67,35 @@ def _code(resp: httpx.Response) -> str:
         return str(resp.status_code)
 
 
+_CREATE: Final = "create an SDK key in Settings \u203a API keys"
+# What Evalgent's refusals of the key mean, by error code (never with the key itself).
+_KEY_REFUSALS: Final[Mapping[str, str]] = {
+    "invalid_api_key": f"the key isn't a valid Evalgent SDK key: copy it again in full, or {_CREATE}",
+    "api_key_invalid": f"the key isn't a valid Evalgent SDK key: copy it again in full, or {_CREATE}",
+    "unauthorized": f"the key isn't a valid Evalgent SDK key: copy it again in full, or {_CREATE}",
+    "api_key_revoked": f"the key was revoked: {_CREATE}",
+    "api_key_expired": f"the key expired: {_CREATE}",
+    "wrong_key_type": f"the key isn't an SDK key, so it can't send calls: {_CREATE}",
+    "insufficient_scope": f"the key isn't an SDK key, so it can't send calls: {_CREATE}",
+    "region_mismatch": "the key is another region's: set EVALGENT_INGEST_URL to that region's "
+    "address",
+    "module_not_enabled": "Observe isn't turned on for your organization in Evalgent",
+}
+
+
+def refusal(status: int, code: str) -> str | None:
+    """What a 401 or 403 from Evalgent means for the key, said plainly; None for any other
+    answer. An unknown code still says what to check."""
+    if status not in (401, 403):
+        return None
+    known = _KEY_REFUSALS.get(code)
+    if known is not None:
+        return known
+    if status == 401:
+        return _KEY_REFUSALS["invalid_api_key"]
+    return f"the key isn't allowed to send this; check it's an SDK key, or {_CREATE}"
+
+
 def _retry_after(resp: httpx.Response) -> float:
     try:
         return min(float(resp.headers.get("retry-after", "0")), _RETRY_AFTER_MAX_S)
@@ -79,7 +108,12 @@ def _ok(resp: httpx.Response | None, what: str) -> bool:
         return False
     if resp.status_code < 300:
         return True
-    log.warning("evalgent: Evalgent refused %s (%s)", what, _code(resp))
+    code = _code(resp)
+    plainly = refusal(resp.status_code, code)
+    if plainly is not None:
+        log.warning("evalgent: Evalgent refused %s (%s): %s", what, code, plainly)
+    else:
+        log.warning("evalgent: Evalgent refused %s (%s)", what, code)
     return False
 
 

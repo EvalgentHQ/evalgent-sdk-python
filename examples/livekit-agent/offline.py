@@ -7,7 +7,7 @@ details and both sides' recording (Ogg/Opus, as recorded) to EVALGENT_INGEST_URL
 agent's setup when Evalgent asks for it, after it has counted 3 calls running it:
 ``python offline.py 3`` runs three calls (three rooms), one after another.
 
-    EVALGENT_OBS_API_KEY=evg_... EVALGENT_INGEST_URL=http://ingest.localhost:8090 \\
+    EVALGENT_OBS_API_KEY=ev_... EVALGENT_INGEST_URL=http://ingest.localhost:8090 \\
     python offline.py [calls]
 
 EVALGENT_INGEST_URL points the run at a local Evalgent (else the key's region's); the agent is

@@ -2,8 +2,20 @@
 
 Each release is on PyPI as `evalgent`; pin one with `evalgent==VERSION` (README).
 
-## Unreleased
+## 0.1.0b5 (unreleased)
 
+- **SDK keys start with `ev_`**: the SDK takes only Evalgent SDK keys (`ev_` and 48 lowercase
+  letters and digits; create one in Settings › API keys). Older `evg_…` keys are refused, by the
+  SDK and by Evalgent: create an SDK key and upgrade to this release (earlier releases refuse
+  `ev_` keys). Any other value says "EVALGENT_OBS_API_KEY isn't an Evalgent SDK key (they start
+  with ev_)…".
+- **The ingest address no longer comes from the key**: an SDK key names no region, so the SDK
+  sends to `https://ingest.evalgent.com` unless `EVALGENT_INGEST_URL` (or `ingest_url=`) gives
+  another.
+- **A key of the wrong kind is reported from Evalgent's answer**: the key's text no longer says
+  its kind, so a key Evalgent refuses (401, or 403 for a key that can't send calls) is logged
+  with what it means and what to do (copy it again, or create an SDK key), and
+  `python -m evalgent verify` says the same in its connection check.
 - **Renamed to `evalgent`**: install with `pip install evalgent` (extras unchanged:
   `evalgent[pipecat]`, `evalgent[livekit]`) and `import evalgent` (`from evalgent import
   livekit`, `python -m evalgent verify`). The betas up to 0.1.0b4 were `evalgent-sdk` /

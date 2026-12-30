@@ -56,7 +56,7 @@ logger.add(sys.stderr, level="WARNING")
 
 AGENT_ID = "neutral-agent"
 PROMPT = "You are a helpful voice assistant."
-KEY = "evg_us_ing_" + "a" * 16 + "_" + "b" * 32  # a made-up ingest key: nothing is sent
+KEY = "ev_" + "a" * 16 + "b" * 32  # a made-up SDK key: nothing is sent
 SR = 16000
 CALLER, AGENT = 1000, 2000  # each side's constant level, found again in the recording
 FRAME_S = 0.02

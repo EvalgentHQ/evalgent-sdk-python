@@ -56,7 +56,7 @@ from evalgent import _client, _tracing  # noqa: E402
 
 AGENT_ID = "neutral-livekit"
 INSTRUCTIONS = "You are a helpful weather assistant."
-KEY = "evg_us_ing_" + "a" * 16 + "_" + "b" * 32  # a made-up ingest key: nothing is sent
+KEY = "ev_" + "a" * 16 + "b" * 32  # a made-up SDK key: nothing is sent
 CALLER_HZ, AGENT_HZ = 440, 880
 SPEED = 2.0
 
