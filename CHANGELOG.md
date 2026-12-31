@@ -2,7 +2,7 @@
 
 Each release is on PyPI as `evalgent`; pin one with `evalgent==VERSION` (README).
 
-## 1.0.0 (unreleased)
+## 1.0.0 (2026-12-31)
 
 The first stable release.
 
