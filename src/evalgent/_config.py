@@ -20,6 +20,7 @@ from typing import Any, Final, Literal
 from urllib.parse import urlsplit
 
 __all__ = [
+    "DEFAULT_REGION",
     "INGEST_URLS",
     "RECORD_TIMEOUT_S",
     "AgentIdSource",
@@ -32,18 +33,39 @@ __all__ = [
     "enabled",
     "environment_of",
     "is_agent_id",
+    "is_key",
+    "key_error",
     "load",
 ]
 
-log = logging.getLogger("evalgent_sdk")
+log = logging.getLogger("evalgent")
 
-# evg_{region}_{ing|mgt}_{public id}_{secret}; the region is left open for regions added later.
-_KEY: Final = re.compile(r"^evg_([a-z]{2,8})_(ing|mgt)_[a-z2-7]+_[a-z2-7]+$")
-# Each region's ingest address, where the key's region says it when no address is given;
-# EVALGENT_INGEST_URL and ingest_url= override it (local runs, self-hosted).
+# An Evalgent SDK key: ev_{16 base32 public id}{32 base32 secret}, lowercase base32 (a-z, 2-7).
+# It names neither a region nor a kind: the address is EVALGENT_INGEST_URL's, else the US one,
+# and a key of the wrong kind is told apart by Evalgent's answer (401/403), not by its text.
+_KEY: Final = re.compile(r"^ev_[a-z2-7]{48}$")
+# Each region's ingest address; an SDK key uses the default region's unless EVALGENT_INGEST_URL
+# or ingest_url= gives another (another region, local runs, self-hosted).
 INGEST_URLS: Final[Mapping[str, str]] = {
     "us": "https://ingest.evalgent.com",
 }
+DEFAULT_REGION: Final = "us"
+_KEY_ENV: Final = "EVALGENT_OBS_API_KEY"
+
+
+def key_error(name: str = _KEY_ENV) -> str:
+    """What's said when the key's setting is missing or isn't an SDK key (never its value)."""
+    return (
+        f"{name} isn't an Evalgent SDK key (they start with ev_). Create one in Settings \u203a "
+        "API keys, and upgrade the evalgent package if you have an older key."
+    )
+
+
+def is_key(value: str) -> bool:
+    """An Evalgent SDK key's form (``ev_`` and 48 lowercase base32 characters)."""
+    return _KEY.fullmatch(value) is not None
+
+
 # The agent's ID as ingest takes it: the client's own, kept as given.
 _AGENT: Final = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 _BUILD_MAX: Final = 64
@@ -84,7 +106,7 @@ def environment_of(name: str | None) -> Environment:
 class Config:
     api_key: str = field(repr=False)  # never printed
     agent_id: str
-    ingest_url: str  # e.g. https://ingest.evalgent.com; from the key's region unless given
+    ingest_url: str  # e.g. https://ingest.evalgent.com; the default region's unless given
     environment: Environment = "production"
     build: str | None = None  # the label the agent reports
     # A readable name, sent with the start-up signal only.
@@ -185,14 +207,11 @@ def _local(host: str) -> bool:
     return host in _LOCAL_HOSTS or host.endswith(".localhost")
 
 
-def _ingest_url(value: str | None, region: str) -> str:
-    """The address given, else the key's region's. It may have a path: every request
+def _ingest_url(value: str | None) -> str:
+    """The address given, else the default region's. It may have a path: every request
     goes under it (e.g. ``https://host/ingest``)."""
     if not value:
-        found = INGEST_URLS.get(region)
-        if found is None:
-            raise ConfigError(f"EVALGENT_INGEST_URL is needed for region {region}")
-        return found
+        return INGEST_URLS[DEFAULT_REGION]
     try:
         parts = urlsplit(value)
         host = (parts.hostname or "").lower()
@@ -279,7 +298,7 @@ def load(
     defer_timeout_s: float | None = None,
 ) -> Config:
     # The observability key's own name: EVALGENT_API_KEY is testing's, never read here
-    key = _arg(api_key) or _env("EVALGENT_OBS_API_KEY")
+    key = _arg(api_key) or _env(_KEY_ENV)
     name = _readable_name(
         agent_name if agent_name is not None else os.environ.get("EVALGENT_AGENT_NAME")
     )
@@ -292,13 +311,8 @@ def load(
     url = _arg(ingest_url) or _env("EVALGENT_INGEST_URL")
     label = _arg(build) or _env("EVALGENT_BUILD") or _env("SERVICE_VERSION")
     where = _arg(environment) or _env("EVALGENT_ENVIRONMENT") or _env("ENVIRONMENT")  # Pipecat's
-    found = _KEY.match(key) if key else None
-    if not key or found is None:
-        raise ConfigError("EVALGENT_OBS_API_KEY is missing or isn't an Evalgent key (evg_...)")
-    if found.group(2) == "mgt":
-        raise ConfigError(
-            "EVALGENT_OBS_API_KEY is a management key; the SDK takes an ingest key (evg_..._ing_...)"
-        )
+    if not key or not is_key(key):
+        raise ConfigError(key_error())
     if not agent or not _AGENT.fullmatch(agent):
         raise ConfigError(
             "EVALGENT_AGENT_ID is missing or isn't an agent ID (up to 128 letters, digits, "
@@ -318,7 +332,7 @@ def load(
     return Config(
         api_key=key,
         agent_id=agent,
-        ingest_url=_ingest_url(url, found.group(1)),
+        ingest_url=_ingest_url(url),
         environment=environment_of(where),
         build=label,
         agent_name=name,

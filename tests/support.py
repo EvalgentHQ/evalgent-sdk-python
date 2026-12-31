@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from email.parser import BytesParser
 from email.policy import HTTP
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import httpx
 import numpy as np
@@ -22,9 +22,10 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "examples" / "pipecat-agent"))  # fakes.py
 
 INGEST = "http://ingest.localhost"
+SECURE = "https://ingest.test"  # an HTTPS ingest address: the only kind instructions come from
 CALLER_HZ = 440
 AGENT_HZ = 880
-KEY = "evg_us_ing_" + "a" * 16 + "_" + "b" * 32
+KEY = "ev_" + "a" * 16 + "b" * 32  # an SDK key: ev_, 16-character public ID, 32-character secret
 AGENT = "pipecat-example"
 
 
@@ -157,10 +158,38 @@ class Ingest:
     sent: list[Sent] = field(default_factory=lambda: [])
     status: dict[str, int] = field(default_factory=lambda: {})  # by path prefix
     once: dict[str, int] = field(default_factory=lambda: {})  # by path, answered once
+    refuse: dict[str, tuple[int, str]] = field(default_factory=lambda: {})  # by path prefix
     delay_s: float = 0.0
     asks: bool | list[bool | None] | None = False
     started: str = "received"  # the start-up signal's reply
     upload_url: str = "https://storage.test/bucket/abc?sig=1"  # the upload link it hands out
+    # Evalgent's instructions on its replies (refusals too): one object on every reply, or a
+    # list, one per reply to a call's details in turn (None: none on that one; the other
+    # replies then carry none); None leaves the key out.
+    instructions: Any = None
+    fetch_status: int = 200  # the start-up fetch's status (404: a server without it)
+
+    def _instructions(self, path: str) -> Any:
+        found: object = self.instructions
+        if isinstance(found, list):
+            if path != "/v1/calls":
+                return None
+            given = cast("list[Any]", found)
+            return given.pop(0) if given else None
+        return self.instructions
+
+    def _reply(
+        self, status: int, body: dict[str, Any] | None = None, path: str = ""
+    ) -> httpx.Response:
+        out = dict(body or {})
+        found = self._instructions(path)
+        if found is not None:
+            out["instructions"] = found
+        if not out and body is None:
+            return httpx.Response(status)
+        # Python's own encoder: a hostile reply may hold NaN or Infinity, which httpx refuses.
+        text = json.dumps(out)
+        return httpx.Response(status, content=text, headers={"content-type": "application/json"})
 
     def _asks(self) -> bool | None:
         if isinstance(self.asks, list):
@@ -180,16 +209,23 @@ class Ingest:
             await asyncio.sleep(self.delay_s)
         path = request.url.path
         if path in self.once:
-            return httpx.Response(self.once.pop(path), json={"error": {"code": "refused"}})
+            return self._reply(self.once.pop(path), {"error": {"code": "refused"}}, path)
+        for prefix, (status, code) in self.refuse.items():
+            if path.startswith(prefix):
+                return self._reply(status, {"error": {"code": code}}, path)
         for prefix, status in self.status.items():
             if path.startswith(prefix):
-                return httpx.Response(status, json={"error": {"code": "unavailable"}})
+                return self._reply(status, {"error": {"code": "unavailable"}}, path)
         if request.url.host == "storage.test":
             return httpx.Response(200)
+        if path == "/v1/sdk/instructions":  # the start-up fetch
+            if self.fetch_status == 404:
+                return httpx.Response(404, json={"error": {"code": "not_found"}})
+            return self._reply(self.fetch_status, {}, path)
         if path == "/v1/uploads":
-            return httpx.Response(
+            return self._reply(
                 201,
-                json={
+                {
                     "upload_id": "0192f0e0-0000-7000-8000-000000000001",
                     "upload_url": self.upload_url,
                     "method": "PUT",
@@ -197,15 +233,16 @@ class Ingest:
                     "expires_at": "2026-10-17T12:00:00+00:00",
                     "max_bytes": 1_000_000_000,
                 },
+                path,
             )
         if path.endswith("/started"):
-            return httpx.Response(202, json={"status": self.started})
+            return self._reply(202, {"status": self.started}, path)
         if path.endswith("/announcements"):
             setup_id = json.loads(body)["setup_id"]
-            return httpx.Response(202, json={"setup_id": setup_id, "status": "received"})
+            return self._reply(202, {"setup_id": setup_id, "status": "received"}, path)
         if path == "/v1/calls":  # ingest's reply to a call's details
             reply: dict[str, Any] = {"call_id": json.loads(body)["call_id"], "status": "receiving"}
             if (asks := self._asks()) is not None:  # None: an older Evalgent, no field
                 reply["announce_setup"] = asks
-            return httpx.Response(202, json=reply)
-        return httpx.Response(202, json={"status": "received"})
+            return self._reply(202, reply, path)
+        return self._reply(202, {"status": "received"}, path)

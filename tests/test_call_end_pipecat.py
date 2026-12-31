@@ -12,7 +12,7 @@ import pytest
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from pipecat.workers.runner import WorkerRunner
 
-import evalgent_sdk
+import evalgent
 from pc_support import PhoneTransport, build
 from support import Ingest
 
@@ -21,7 +21,7 @@ from support import Ingest
 async def test_a_dial_error_event_says_nothing(
     settings: None, ours: InMemorySpanExporter, ingest: Ingest, event: str
 ) -> None:
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
     io = PhoneTransport(events=(event,))
     worker = build(io=io)
     started = asyncio.Event()

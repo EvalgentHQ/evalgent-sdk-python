@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from evalgent_sdk._setup import Service, Setup, Tool, fingerprint
+from evalgent._setup import Service, Setup, Tool, fingerprint
 from support import REPO
 
 VECTORS: list[dict[str, Any]] = json.loads(

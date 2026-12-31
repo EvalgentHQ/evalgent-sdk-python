@@ -1,7 +1,7 @@
 # The versions the offline run and the golden captures were made with.
-livekit-agents==1.8.6
-opentelemetry-sdk==1.44.0
-opentelemetry-exporter-otlp-proto-http==1.44.0
+livekit-agents==1.9.7
+opentelemetry-sdk==1.45.3
+opentelemetry-exporter-otlp-proto-http==1.45.3
 # Evalgent's SDK from this checkout; the path is from this directory:
 #   cd examples/livekit-agent && pip install -r requirements.txt
 # (Your own agent installs it as the README's Install says.)

@@ -1,6 +1,6 @@
 [project]
-name = "evalgent-sdk"
-version = "0.1.0b4"
+name = "evalgent"
+version = "1.0.0"
 readme = "README.md"
 description = "Evalgent's SDK for voice agents: one call at start-up sends traces, both sides of the audio and the agent's setup to Evalgent (Pipecat and LiveKit Agents)."
 requires-python = ">=3.11"
@@ -8,7 +8,7 @@ license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 authors = [{ name = "Evalgent" }]
 classifiers = [
-  "Development Status :: 4 - Beta",
+  "Development Status :: 5 - Production/Stable",
   "Intended Audience :: Developers",
   "Operating System :: OS Independent",
   "Programming Language :: Python :: 3",
@@ -29,7 +29,7 @@ dependencies = [
   "opentelemetry-exporter-otlp-proto-http>=1.39,<2",
   "httpx>=0.27,<1",
   "requests>=2.32.4,<3",  # the OTLP exporter's own session, made by the SDK; 2.32.4+ for CVE-2024-47081
-  "certifi>=2023.7.22",  # Evalgent's CAs, never the client's OTEL_EXPORTER_OTLP_CERTIFICATE
+  "certifi>=2026.10.18",  # Evalgent's CAs, never the client's OTEL_EXPORTER_OTLP_CERTIFICATE
 ]
 
 [project.optional-dependencies]
@@ -46,11 +46,11 @@ Homepage = "https://evalgent.com"
 # What ships: the package only in the wheel; the sdist adds the README, licence and changelog.
 # Tests, examples, CI and release notes stay in the repository.
 [tool.hatch.build.targets.wheel]
-packages = ["src/evalgent_sdk"]
+packages = ["src/evalgent"]
 
 [tool.hatch.build.targets.sdist]
 only-include = [
-  "src/evalgent_sdk",
+  "src/evalgent",
   "README.md",
   "CHANGELOG.md",
   "LICENSE",
@@ -61,18 +61,29 @@ only-include = [
 # Tested against the example agents' Pipecat and LiveKit Agents.
 [dependency-groups]
 dev = [
-  "pipecat-ai[openai]==1.12.0",
-  "livekit-agents==1.8.6",
+  "pipecat-ai[openai]==1.19.0",
+  "livekit-agents==1.9.7",
   "pytest>=8.3",
   "pytest-asyncio>=0.24",
   "pytest-httpx>=0.34",
   "pyright>=1.1.390",
   "ruff>=0.8",
+  "pytest-xdist>=3.6",
+  "pytest-testmon>=2.1",
 ]
 
+# In parallel: `uv run pytest -m "not serial" -n auto`, then `uv run pytest -m serial`.
+# Only the tests the change touches: `uv run pytest --testmon` (its data in .testmondata).
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+addopts = ["--strict-markers"]
+markers = [
+  "unit: in-process, no call run (set on every test not marked e2e)",
+  "e2e: runs a call end to end through a real Pipecat pipeline or LiveKit Agents session",
+  "slow: takes several seconds",
+  "serial: not run alongside other tests (run in its own pass, without -n)",
+]
 
 [tool.pyright]
 include = ["src", "tests"]

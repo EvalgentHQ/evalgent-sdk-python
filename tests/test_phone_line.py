@@ -7,9 +7,9 @@ from __future__ import annotations
 
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-import evalgent_sdk
-from evalgent_sdk import _phone, _tracing
-from evalgent_sdk._phone import PhoneLine
+import evalgent
+from evalgent import _phone, _tracing
+from evalgent._phone import PhoneLine
 
 
 def test_caller_first_is_the_caller() -> None:
@@ -95,19 +95,19 @@ def test_presses_kept_up_to_a_bound() -> None:
 
 
 def test_no_span_for_a_call_that_never_started(settings: None, ours: InMemorySpanExporter) -> None:
-    assert evalgent_sdk.init() is True
-    state = evalgent_sdk._state  # pyright: ignore[reportPrivateUsage]
+    assert evalgent.init() is True
+    state = evalgent._state  # pyright: ignore[reportPrivateUsage]
     assert state is not None
     tracing = state.tracing
     _phone.send(tracing, lambda: tracing.spans_for(None, _tracing.PIPECAT), "c1", PhoneLine(), 10)
-    assert evalgent_sdk.flush() is True
+    assert evalgent.flush() is True
     assert ours.get_finished_spans() == ()
 
 
 def test_span_marks_within_the_line(settings: None, ours: InMemorySpanExporter) -> None:
     """Events in time order, inside the span's times; no attributes on them."""
-    assert evalgent_sdk.init() is True
-    state = evalgent_sdk._state  # pyright: ignore[reportPrivateUsage]
+    assert evalgent.init() is True
+    state = evalgent._state  # pyright: ignore[reportPrivateUsage]
     assert state is not None
     tracing = state.tracing
     line = PhoneLine()
@@ -116,7 +116,7 @@ def test_span_marks_within_the_line(settings: None, ours: InMemorySpanExporter) 
     line.pressed(2_000)
     line.pressed(500)  # before the line connected: at its start
     _phone.send(tracing, lambda: tracing.spans_for(None, _tracing.LIVEKIT), "c1", line, 4_000)
-    assert evalgent_sdk.flush() is True
+    assert evalgent.flush() is True
     (span,) = ours.get_finished_spans()
     assert (span.start_time, span.end_time) == (1_000, 4_000)
     assert [(e.name, e.timestamp) for e in span.events] == [

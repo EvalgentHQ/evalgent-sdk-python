@@ -7,7 +7,7 @@ details and both sides' recording (Ogg/Opus, as recorded) to EVALGENT_INGEST_URL
 agent's setup when Evalgent asks for it, after it has counted 3 calls running it:
 ``python offline.py 3`` runs three calls (three rooms), one after another.
 
-    EVALGENT_OBS_API_KEY=evg_... EVALGENT_INGEST_URL=http://ingest.localhost:8090 \\
+    EVALGENT_OBS_API_KEY=ev_... EVALGENT_INGEST_URL=http://ingest.localhost:8090 \\
     python offline.py [calls]
 
 EVALGENT_INGEST_URL points the run at a local Evalgent (else the key's region's); the agent is
@@ -32,11 +32,11 @@ from livekit.agents import Agent, RunContext, function_tool
 from livekit.agents.llm import FunctionToolCall
 from lkfakes.fake_session import FakeActions, create_session, run_session
 
-import evalgent_sdk
-from evalgent_sdk import livekit as evalgent_livekit
+import evalgent
+from evalgent import livekit as evalgent_livekit
 
 # Evalgent: once at start-up.
-evalgent_sdk.init()
+evalgent.init()
 
 ROOM_SID = "RM_example0001"
 
@@ -110,7 +110,8 @@ def _job_context(room_sid: str) -> Any:
         for callback in callbacks:
             await callback(reason)
 
-    ctx.init_recording = lambda options: None
+    ctx.init_recording = lambda options, **kwargs: None
+    ctx._init_recording = ctx.init_recording  # its name from LiveKit Agents 1.9
     ctx.add_shutdown_callback = add_shutdown_callback
     ctx.room = ctx.job.room
     ctx.simulation_context = lambda: None
@@ -163,4 +164,4 @@ async def main(calls: int = 1) -> list[str]:
 
 if __name__ == "__main__":
     asyncio.run(main(int(sys.argv[1]) if len(sys.argv) > 1 else 1))
-    evalgent_sdk.flush()  # what is still on its way
+    evalgent.flush()  # what is still on its way

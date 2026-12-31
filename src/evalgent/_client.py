@@ -13,17 +13,27 @@ import logging
 import os
 import uuid
 from collections.abc import AsyncIterator, Mapping
+from dataclasses import dataclass
 from typing import Any, Final, Literal, cast
 from urllib.parse import quote, urlsplit
 
 import httpx
 
-from evalgent_sdk._config import Config
-from evalgent_sdk._version import __version__
+from evalgent import _instructions
+from evalgent._config import Config
+from evalgent._version import __version__
 
-__all__ = ["CHANNEL_MAP", "FORMATS", "Client", "Format"]
+__all__ = [
+    "CHANNEL_MAP",
+    "FORMATS",
+    "REFUSED_AGENT",
+    "CallAnswer",
+    "Client",
+    "Format",
+    "refusal",
+]
 
-log = logging.getLogger("evalgent_sdk")
+log = logging.getLogger("evalgent")
 
 _TRIES: Final = 3
 _BACKOFF_S = 1.0  # doubled after each try
@@ -67,6 +77,46 @@ def _code(resp: httpx.Response) -> str:
         return str(resp.status_code)
 
 
+_CREATE: Final = "create an SDK key in Settings \u203a API keys"
+# What Evalgent's refusals of the key mean, by error code (never with the key itself).
+_KEY_REFUSALS: Final[Mapping[str, str]] = {
+    "invalid_api_key": f"the key isn't a valid Evalgent SDK key: copy it again in full, or {_CREATE}",
+    "api_key_invalid": f"the key isn't a valid Evalgent SDK key: copy it again in full, or {_CREATE}",
+    "unauthorized": f"the key isn't a valid Evalgent SDK key: copy it again in full, or {_CREATE}",
+    "api_key_revoked": f"the key was revoked: {_CREATE}",
+    "api_key_expired": f"the key expired: {_CREATE}",
+    "wrong_key_type": f"the key isn't an SDK key, so it can't send calls: {_CREATE}",
+    "insufficient_scope": f"the key isn't an SDK key, so it can't send calls: {_CREATE}",
+    "region_mismatch": "the key is another region's: set EVALGENT_INGEST_URL to that region's "
+    "address",
+    "module_not_enabled": "Observe isn't turned on for your organization in Evalgent",
+}
+
+
+# Refusals of a call's data for its agent, not the key: Evalgent doesn't keep this agent's calls
+# (yet). Its setup is still taken when Evalgent asks for it (``announce_setup``).
+_AGENT_REFUSALS: Final[Mapping[str, str]] = {
+    "agent_not_onboarded": "the agent isn't added in Evalgent yet, so its calls aren't kept: "
+    "add it in Evalgent",
+    "agent_monitoring_off": "Monitoring is off for this agent in Evalgent, so its calls aren't "
+    "kept: turn it on in Evalgent",
+}
+REFUSED_AGENT: Final = frozenset(_AGENT_REFUSALS)
+
+
+def refusal(status: int, code: str) -> str | None:
+    """What a 401 or 403 from Evalgent means for the key, said plainly; None for any other
+    answer. An unknown code still says what to check."""
+    if status not in (401, 403):
+        return None
+    known = _KEY_REFUSALS.get(code)
+    if known is not None:
+        return known
+    if status == 401:
+        return _KEY_REFUSALS["invalid_api_key"]
+    return f"the key isn't allowed to send this; check it's an SDK key, or {_CREATE}"
+
+
 def _retry_after(resp: httpx.Response) -> float:
     try:
         return min(float(resp.headers.get("retry-after", "0")), _RETRY_AFTER_MAX_S)
@@ -79,7 +129,13 @@ def _ok(resp: httpx.Response | None, what: str) -> bool:
         return False
     if resp.status_code < 300:
         return True
-    log.warning("evalgent: Evalgent refused %s (%s)", what, _code(resp))
+    code = _code(resp)
+    plainly = _AGENT_REFUSALS.get(code) if resp.status_code == 403 else None
+    plainly = plainly or refusal(resp.status_code, code)
+    if plainly is not None:
+        log.warning("evalgent: Evalgent refused %s (%s): %s", what, code, plainly)
+    else:
+        log.warning("evalgent: Evalgent refused %s (%s)", what, code)
     return False
 
 
@@ -87,6 +143,17 @@ async def _read(path: str) -> AsyncIterator[bytes]:
     with open(path, "rb") as audio:  # noqa: ASYNC230 - the SDK's own thread, not the agent's loop
         while chunk := audio.read(_CHUNK):
             yield chunk
+
+
+@dataclass(frozen=True)
+class CallAnswer:
+    """Evalgent's answer to a call's details: its reply when it took them, else None; the
+    error code when it refused them with 403; and whether it asked for the call's setup
+    (``announce_setup``, on a reply that took the details or refused them)."""
+
+    reply: Mapping[str, Any] | None
+    refused: str | None = None
+    announce: bool = False
 
 
 class Client:
@@ -98,7 +165,7 @@ class Client:
             base_url=self._config.ingest_url,
             headers={
                 "authorization": f"Bearer {self._config.api_key}",
-                "user-agent": f"evalgent-sdk/{__version__}",
+                "user-agent": f"evalgent/{__version__}",
             },
             timeout=self._config.timeout_s,
         )
@@ -113,14 +180,20 @@ class Client:
         file: str | None = None,
         fmt: Format = "wav",
         quiet: bool = False,
+        agent: str | None = None,
+        asked: set[str] | None = None,
     ) -> httpx.Response | None:
         """POST, tried again on network errors, 429 and 5xx: the answer (any other status), or
-        None when Evalgent couldn't be reached."""
+        None when Evalgent couldn't be reached. Each answer's instructions (about ``agent``,
+        else the service's own) are taken in; the agents asked to announce go into ``asked``.
+        Waits out a ``retry_after`` first."""
         headers = {"idempotency-key": str(uuid.uuid4())}
         delay = _BACKOFF_S
         failure = ""
+        about = [agent or self._config.agent_id]
         for attempt in range(1, _TRIES + 1):
             wait = 0.0
+            await _instructions.wait_to_send()
             try:
                 async with self._http() as http:
                     if file is not None:
@@ -138,6 +211,9 @@ class Client:
                 log.warning("evalgent: couldn't send %s (%s)", what, type(exc).__name__)
                 return None
             else:
+                announce = _instructions.STORE.heard(resp, self._config, about)
+                if asked is not None:
+                    asked |= announce
                 if resp.status_code != 429 and resp.status_code < 500:
                     return resp
                 failure, wait = f"HTTP {resp.status_code}", _retry_after(resp)
@@ -155,7 +231,7 @@ class Client:
         it is tried again)."""
         what = "the start-up signal"
         path = f"/v1/agents/{quote(self._config.agent_id, safe='')}/started"
-        resp = await self._send(what, path, body=payload, quiet=True)
+        resp = await self._send(what, path, body=payload, quiet=True, agent=self._config.agent_id)
         if resp is None:
             return None
         if not _ok(resp, what):
@@ -170,20 +246,37 @@ class Client:
         """An agent's setup (``agent_id``, else the service's own)."""
         agent = agent_id or self._config.agent_id
         path = f"/v1/agents/{quote(agent, safe='')}/announcements"
-        return _ok(await self._send("the announcement", path, body=payload), "the announcement")
+        resp = await self._send("the announcement", path, body=payload, agent=agent)
+        return _ok(resp, "the announcement")
 
     async def call_details(self, details: Mapping[str, Any]) -> Mapping[str, Any] | None:
         """The call's details; Evalgent's reply when it took them (it may ask for the call's
         setup), else None."""
+        return (await self.call_answer(details)).reply
+
+    async def call_answer(self, details: Mapping[str, Any]) -> CallAnswer:
+        """The call's details, with Evalgent's answer: its reply when it took them, or the code
+        of its 403 when it refused them (an agent it doesn't keep calls for, say)."""
         what = "the call's details"
-        resp = await self._send(what, "/v1/calls", body=details)
-        if not _ok(resp, what) or resp is None:
-            return None
+        given = details.get("agent_id")
+        agent = given if isinstance(given, str) else self._config.agent_id
+        asked: set[str] = set()
+        resp = await self._send(what, "/v1/calls", body=details, agent=agent, asked=asked)
+        if resp is None:
+            return CallAnswer(None)
+        announce = agent in asked
+        if not _ok(resp, what):
+            refused = _code(resp) if resp.status_code == 403 else None
+            return CallAnswer(None, refused, announce)
         try:
             reply: object = resp.json()
         except ValueError:
-            return {}
-        return cast("Mapping[str, Any]", reply) if isinstance(reply, Mapping) else {}
+            return CallAnswer({}, announce=announce)
+        if not isinstance(reply, Mapping):
+            return CallAnswer({}, announce=announce)
+        taken = cast("Mapping[str, Any]", reply)
+        # The field Evalgent has always sent on a call's reply: the same instruction.
+        return CallAnswer(taken, announce=announce or taken.get("announce_setup") is True)
 
     async def recording(
         self,
@@ -207,7 +300,9 @@ class Client:
             }
             if started_at:
                 form["recording_started_at"] = started_at
-            resp = await self._send("the recording", target, form=form, file=path, fmt=fmt)
+            resp = await self._send(
+                "the recording", target, form=form, file=path, fmt=fmt, agent=agent
+            )
             if resp is None or resp.status_code != 413:  # too large for this org: a link
                 return _ok(resp, "the recording")
         return await self._uploaded(target, path, size, started_at, fmt, agent)
@@ -220,6 +315,7 @@ class Client:
             "the upload link",
             "/v1/uploads",
             body={"content_type": content_type, "size_bytes": size},
+            agent=agent,
         )
         if not _ok(link, "the upload link") or link is None:
             return False
@@ -243,7 +339,8 @@ class Client:
         }
         if started_at:
             body["recording_started_at"] = started_at
-        return _ok(await self._send("the recording", target, body=body), "the recording")
+        resp = await self._send("the recording", target, body=body, agent=agent)
+        return _ok(resp, "the recording")
 
     async def _put(
         self, url: str, path: str, size: int, content_type: str, headers: Mapping[str, str]

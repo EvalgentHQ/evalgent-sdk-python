@@ -1,9 +1,9 @@
 """Evalgent's SDK for voice agents.
 
-    import evalgent_sdk
-    evalgent_sdk.init()   # once at start-up, before the Pipecat pipeline worker is built
+    import evalgent
+    evalgent.init()   # once at start-up, before the Pipecat pipeline worker is built
 
-    with evalgent_sdk.agent(agent_id):   # a service running many agents: each call's own
+    with evalgent.agent(agent_id):   # a service running many agents: each call's own
         worker = PipelineWorker(...)
 
 Settings come from ``init()``'s arguments, else the environment: ``EVALGENT_OBS_API_KEY``,
@@ -11,7 +11,7 @@ Settings come from ``init()``'s arguments, else the environment: ``EVALGENT_OBS_
 ``EVALGENT_ENVIRONMENT`` (else Pipecat's ``ENVIRONMENT``; production when neither is set). A
 missing or malformed setting logs an error and leaves the agent as it was. Nothing the SDK does
 raises into the agent. Each call's agent is the one given with ``agent(...)``, else the service's.
-For LiveKit, see ``evalgent_sdk.livekit``.
+For LiveKit, see ``evalgent.livekit``.
 """
 
 from __future__ import annotations
@@ -27,14 +27,14 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from importlib.metadata import version
 
-from evalgent_sdk import _agent, _calls, _config, _consent
-from evalgent_sdk._agent import agent
-from evalgent_sdk._background import Background
-from evalgent_sdk._client import Client
-from evalgent_sdk._config import Config, ConfigError, Record, Redact, load
-from evalgent_sdk._tracing import Tracing
-from evalgent_sdk._verify import VerifyResult, verify
-from evalgent_sdk._version import __version__
+from evalgent import _agent, _calls, _config, _consent, _instructions
+from evalgent._agent import agent
+from evalgent._background import Background
+from evalgent._client import Client
+from evalgent._config import Config, ConfigError, Record, Redact, load
+from evalgent._tracing import Tracing
+from evalgent._verify import VerifyResult, verify
+from evalgent._version import __version__
 
 __all__ = [
     "VerifyResult",
@@ -48,7 +48,7 @@ __all__ = [
     "verify",
 ]
 
-log = logging.getLogger("evalgent_sdk")
+log = logging.getLogger("evalgent")
 
 _EXIT_FLUSH_S = 5.0  # the exit flush in all
 
@@ -60,6 +60,7 @@ class _State:
     tracing: Tracing
     pipecat: bool
     started: concurrent.futures.Future[None] | None = None  # the start-up signal
+    fetched: concurrent.futures.Future[bool] | None = None  # Evalgent's instructions at start-up
 
 
 # The frameworks the SDK observes: (its name, its module, its distribution).
@@ -103,10 +104,13 @@ def init(
     and sent. A setup is announced when Evalgent asks for it, once 3 calls have run it,
     so a prompt filled in with a caller's details isn't sent unless the same one repeats in 3
     calls; give ``prompt_template`` (the prompt as written, before it is filled in) to have it
-    announced at the first call.
+    announced at the first call. An agent whose calls Evalgent refuses (not added yet, or
+    Monitoring off) has its setup announced the same way, when Evalgent asks for it.
+    Evalgent can also ask the SDK to send less (README, "How Evalgent adjusts the SDK"): never
+    more than these settings allow.
     ``end_wait_s`` (default 5) is how long a call's end waits for its sends before they carry
-    on in the background. ``ingest_url`` (else ``EVALGENT_INGEST_URL``) overrides the key's
-    region's ingest address: for a local run or a self-hosted Evalgent.
+    on in the background. ``ingest_url`` (else ``EVALGENT_INGEST_URL``) overrides Evalgent's
+    default ingest address: for another region, a local run or a self-hosted Evalgent.
     ``agent_name`` (else ``EVALGENT_AGENT_NAME``) is an optional readable name, shown in
     Evalgent beside the agent's ID; up to 100 characters, sent only when the process starts.
 
@@ -170,8 +174,10 @@ def init(
                     return False
                 state.pipecat = True
             _calls.remove_leftovers()
+            _instructions.STORE.reset()
             _state = state
             _hook_exit()
+            _fetch_instructions(state, framework)
             _send_started(state, framework)
             log.info("evalgent: observing agent %s (%s)", config.agent_id, config.environment)
             return True
@@ -202,6 +208,16 @@ def _framework(
     return None
 
 
+def _fetch_instructions(state: _State, framework: str | None) -> None:
+    """Evalgent's instructions, asked for once a process, in the background: never waited
+    for, never raising; until they come (or if they don't), the defaults."""
+    try:
+        fetch = _instructions.fetch(state.config, framework, [state.config.agent_id])
+        state.fetched = state.background.submit(fetch, tracked=False)
+    except Exception as exc:
+        log.debug("evalgent: Evalgent's instructions weren't asked for (%s)", type(exc).__name__)
+
+
 def _send_started(state: _State, framework: str | None) -> None:
     """The start-up signal, once a process, in the background: never waited for,
     never raising."""
@@ -223,7 +239,7 @@ def _send_started(state: _State, framework: str | None) -> None:
 
 def _install_pipecat(state: _State) -> bool:
     try:
-        from evalgent_sdk import _pipecat
+        from evalgent import _pipecat
 
         client = Client(state.config)
         _pipecat.install(_pipecat.Observed(state.config, client, state.background, state.tracing))
@@ -329,6 +345,7 @@ def _uninstall() -> None:  # pyright: ignore[reportUnusedFunction] - the tests'
     global _state, _disabled
     _agent.reset()
     _consent.reset()
+    _instructions.STORE.reset()
     with _lock:
         _disabled = False
         state, _state = _state, None
@@ -336,10 +353,10 @@ def _uninstall() -> None:  # pyright: ignore[reportUnusedFunction] - the tests'
             return
         state.tracing.uninstall()
         if state.pipecat:
-            from evalgent_sdk import _pipecat
+            from evalgent import _pipecat
 
             _pipecat.uninstall()
-        livekit = sys.modules.get("evalgent_sdk.livekit")
+        livekit = sys.modules.get("evalgent.livekit")
         if livekit is not None:
             livekit.uninstall()  # its transfer hook
         state.background.stop()

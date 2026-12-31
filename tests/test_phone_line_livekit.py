@@ -1,5 +1,5 @@
 """The phone line from LiveKit Agents, on the suite's LiveKit
-(1.8.6, this repo's fakes) against a fake Evalgent. LiveKit's own events: the caller joining
+(1.9.7, this repo's fakes) against a fake Evalgent. LiveKit's own events: the caller joining
 the room and leaving it (by its disconnect reason), the room's DTMF events (a time each, never
 the digit), a SIP transfer LiveKit's API says succeeded, the session's error close, and the
 agent's code closing the session. Who ended the call goes in ``end_reason``; one
@@ -22,10 +22,10 @@ from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import StatusCode
 
-import evalgent_sdk
-from evalgent_sdk import _phone
-from evalgent_sdk import livekit as evalgent_livekit
-from evalgent_sdk._tracing import EvalgentSpans
+import evalgent
+from evalgent import _phone
+from evalgent import livekit as evalgent_livekit
+from evalgent._tracing import EvalgentSpans
 from lk_support import (
     CALLER,
     ROOM_SID,
@@ -45,7 +45,7 @@ from support import AGENT, Ingest, written
 
 @pytest.fixture
 def on(settings: None, ours: InMemorySpanExporter) -> None:
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
 
 
 def _details(ingest: Ingest) -> dict[str, Any]:
@@ -55,7 +55,7 @@ def _details(ingest: Ingest) -> dict[str, Any]:
 
 
 def _line(exporter: InMemorySpanExporter) -> ReadableSpan:
-    assert evalgent_sdk.flush() is True
+    assert evalgent.flush() is True
     lines = [s for s in exporter.get_finished_spans() if s.name == _phone.SPAN]
     assert len(lines) == 1
     return lines[0]
@@ -175,7 +175,7 @@ async def test_error_close_sends_error(
         error = llm.LLMError(
             timestamp=_phone.now_ns() / 1e9,
             label="fake",
-            error=RuntimeError("the caller's PIN 2580"),
+            error=RuntimeError("the caller's PIN QZXK"),
             recoverable=False,
         )
         await _closed_on(session, CloseReason.ERROR, error)
@@ -190,7 +190,7 @@ async def test_error_close_sends_error(
         "llm_error",
     )
     assert line.status.status_code is StatusCode.ERROR
-    assert not [said for said in written(ingest) if "2580" in said]
+    assert not [said for said in written(ingest) if "QZXK" in said]
 
 
 async def test_job_shutdown_says_nothing(
@@ -314,7 +314,7 @@ async def test_line_after_the_session_span(
     still goes after it, through the same processor (the SDK's own provider's, given to
     LiveKit), so in its export or a later one; with no recording to finish first too (the
     call's end then reaches the line at once)."""
-    assert evalgent_sdk.init(record=record) is True
+    assert evalgent.init(record=record) is True
 
     async def slow_close() -> None:
         await asyncio.sleep(0.3)
@@ -327,7 +327,7 @@ async def test_line_after_the_session_span(
         await session.aclose()
 
     await _call(script)
-    assert evalgent_sdk.flush() is True
+    assert evalgent.flush() is True
     assert _order(ours) == ["agent_session", _phone.SPAN]
 
 
@@ -357,18 +357,19 @@ async def test_line_reaches_evalgent_not_the_clients_exporters(
         await session.aclose()
 
     await _call(script)
-    assert evalgent_sdk.flush() is True
+    assert evalgent.flush() is True
     assert _order(ours) == ["agent_session", _phone.SPAN]
     their_names = {s.name for s in theirs.get_finished_spans()}
     assert "agent_session" in their_names
     assert _phone.SPAN not in their_names
-    state = evalgent_sdk._state  # pyright: ignore[reportPrivateUsage]
+    state = evalgent._state  # pyright: ignore[reportPrivateUsage]
     assert state is not None
     joined = state.tracing.spans_for(provider, "livekit-agents")
     assert joined is not state.tracing.spans_for(None, "livekit-agents")  # not the SDK's own's
     assert through == [joined]
 
 
+@pytest.mark.slow
 async def test_room_without_events_still_ends_the_line(
     on: None, ingest: Ingest, ours: InMemorySpanExporter
 ) -> None:

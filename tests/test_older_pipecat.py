@@ -33,8 +33,8 @@ from pipecat.observers.base_observer import BaseObserver
 from pipecat.pipeline.worker import PipelineParams, PipelineWorker
 from pipecat.processors.aggregators.llm_context import LLMContext
 
-import evalgent_sdk
-from evalgent_sdk import _pipecat, _pipecat_compat
+import evalgent
+from evalgent import _pipecat, _pipecat_compat
 from pc_support import PROMPT, build, example_pipeline, quick
 from support import AGENT, CALLER_HZ, Ingest, channels, energy
 
@@ -83,7 +83,7 @@ async def test_call_named_by_the_sdk_and_ended_by_its_run(
 ) -> None:
     """No ``conversation_id`` to name the call, no events to say it ended: the SDK names it, and
     ends it when the task's ``run`` returns; its details, recording and setup are sent."""
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
     worker = _old_call()
     call_id = getattr(worker, _pipecat.CALL).id
     uuid.UUID(call_id)  # the SDK's own
@@ -108,7 +108,7 @@ async def test_no_tracing_arguments_where_pipecat_has_none(
 ) -> None:
     """The SDK passes no argument the task doesn't take (it would refuse the call): no
     tracing, so no spans from that call."""
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
     await quick(_old_call(), seconds=0.2)
     assert ingest.to("/v1/calls")
     assert [s.name for s in ours.get_finished_spans() if s.name == "conversation"] == []
@@ -134,7 +134,7 @@ def test_call_ended_by_the_older_end_events(
     found = _pipecat_compat.detect()
     monkeypatch.setattr(_pipecat_compat, "detect", lambda: replace(found, worker=MidTask))
     monkeypatch.setattr(_pipecat, "_has_event", _hiding(("on_pipeline_finished",)))
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
     worker: Any = MidTask(example_pipeline(), params=PipelineParams(audio_out_sample_rate=OUT_SR))
     call = getattr(worker, _pipecat.CALL)
     handlers = worker._event_handlers
@@ -269,6 +269,6 @@ async def test_newer_pipecat_ends_the_call_once(
     settings: None, ours: InMemorySpanExporter, ingest: Ingest
 ) -> None:
     """With ``on_pipeline_finished`` and the run's own end both there, the call ends once."""
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
     await quick(build(), seconds=0.2)
     assert len(ingest.to("/v1/calls")) == 1

@@ -41,7 +41,7 @@ from dataclasses import dataclass
 from importlib.metadata import version
 from typing import Any, Final, Literal, cast
 
-log = logging.getLogger("evalgent_sdk")
+log = logging.getLogger("evalgent")
 
 RecorderStart = Literal["auto", "at_start"]
 Source = Literal["settings", "_settings", "attributes"]

@@ -6,7 +6,7 @@ call's details and its stereo recording to EVALGENT_INGEST_URL, and the agent's 
 Evalgent asks for it, after it has counted 3 calls running it: ``python offline.py 3``
 runs three calls, one after another.
 
-    EVALGENT_OBS_API_KEY=evg_... EVALGENT_INGEST_URL=http://ingest.localhost:8090 \\
+    EVALGENT_OBS_API_KEY=ev_... EVALGENT_INGEST_URL=http://ingest.localhost:8090 \\
     python offline.py [calls]
 
 EVALGENT_INGEST_URL points the run at a local Evalgent (else the key's region's); the agent is
@@ -55,10 +55,10 @@ from pipecat.turns.user_stop import SpeechTimeoutUserTurnStopStrategy
 from pipecat.turns.user_turn_strategies import UserTurnStrategies
 from pipecat.workers.runner import WorkerRunner
 
-import evalgent_sdk
+import evalgent
 
 # Evalgent: once at start-up, before any pipeline worker is built.
-evalgent_sdk.init()
+evalgent.init()
 
 CALL_ID = "conv-example-0001"
 NO_KEY = "not-a-real-key"
@@ -154,4 +154,4 @@ async def one_call(call_id: str) -> None:
 
 if __name__ == "__main__":
     asyncio.run(main(int(sys.argv[1]) if len(sys.argv) > 1 else 1))
-    evalgent_sdk.flush()  # what is still on its way (the last spans)
+    evalgent.flush()  # what is still on its way (the last spans)

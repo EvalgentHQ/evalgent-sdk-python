@@ -1,13 +1,13 @@
-"""``python -m evalgent_sdk verify``: is this process set up to send to Evalgent?
+"""``python -m evalgent verify``: is this process set up to send to Evalgent?
 
 Six checks, each a pass or a fail with a fix: the SDK's switches (on, and well formed), the
 key, the ingest address, reaching ingest with the key, the agent's ID, the framework. Settings are read as ``init()`` reads them. The
-key is never printed (only its kind and region, ``evg_us_ing_…``).
+key is never printed (only its prefix, ``ev_…``).
 
 Only one request is made, and only when the switches, key, address and agent ID pass (with the
 SDK switched off, ``EVALGENT_ENABLED=false``, nothing is sent): the start-up signal
 ``init()`` sends (``POST /v1/agents/{agent_id}/started``, the same body, user-agent
-``evalgent-sdk/<version> (verify)``), tried once with short timeouts. Its answer says whether
+``evalgent/<version> (verify)``), tried once with short timeouts. Its answer says whether
 the key was taken and whether Evalgent has an agent with this ID. Like ``init()``'s, it records
 that the agent started (an onboarded agent's last start, else a sighting with its labels);
 it carries no call, no audio and no setup.
@@ -26,21 +26,23 @@ from urllib.parse import quote
 
 import httpx
 
-from evalgent_sdk import _calls, _config
-from evalgent_sdk._config import (
+from evalgent import _calls, _config
+from evalgent._client import refusal
+from evalgent._config import (
     AgentIdSource,
     Config,
     ConfigError,
     agent_id_from_name,
     environment_of,
     is_agent_id,
+    is_key,
+    key_error,
 )
-from evalgent_sdk._version import __version__
+from evalgent._version import __version__
 
 __all__ = ["Check", "VerifyResult", "verify"]
 
 # init()'s own rules, so verify judges as it does.
-_KEY_PATTERN: Final = _config._KEY  # pyright: ignore[reportPrivateUsage]
 _ingest_url: Final = _config._ingest_url  # pyright: ignore[reportPrivateUsage]
 _program: Final = _config._program  # pyright: ignore[reportPrivateUsage]
 
@@ -49,7 +51,7 @@ Status = Literal["pass", "fail", "skip"]
 # One request, no retries. The start-up signal can take a few seconds when the server is cold
 # (a staging test on 2026-12-28 saw 1.3-5 s), so: connect 5 s, waiting for the answer 15 s.
 _TIMEOUT: Final = httpx.Timeout(15.0, connect=5.0)
-_ENV_KEY: Final = "EVALGENT_OBS_API_KEY"
+_ENV_KEY: Final = _config._KEY_ENV  # pyright: ignore[reportPrivateUsage]
 
 # What the SDK supports (pyproject's extras; README "Install"): its name, its distribution,
 # the oldest version with everything, the oldest with part, and the first not supported.
@@ -62,18 +64,7 @@ _ADD_AGENT: Final = (
     "add the agent with this ID in Evalgent (Agents > Add agent), or set EVALGENT_AGENT_ID "
     "to the ID of one you added"
 )
-# What ingest's error codes mean for the key (the ones the start-up signal can answer).
-_KEY_ERRORS: Final[Mapping[str, str]] = {
-    "invalid_api_key": "copy the ingest key again from Evalgent, in full",
-    "api_key_revoked": "the key was revoked: make a new ingest key in Evalgent",
-    "api_key_expired": "the key expired: make a new ingest key in Evalgent",
-    "unauthorized": "copy the ingest key again from Evalgent, in full",
-    "region_mismatch": "the key is another region's: leave EVALGENT_INGEST_URL unset, or set "
-    "it to that region's address",
-    "wrong_key_type": "use an ingest key (evg_..._ing_...)",
-    "insufficient_scope": "use an ingest key (evg_..._ing_...)",
-    "module_not_enabled": "turn Observe on for your organization in Evalgent",
-}
+_CREATE: Final = "create an SDK key in Settings \u203a API keys"
 
 
 @dataclass(frozen=True)
@@ -182,8 +173,8 @@ def _switches(environ: Mapping[str, str]) -> Check:
     return Check("switches", "pass", "on")
 
 
-def _key(given: str | None, environ: Mapping[str, str]) -> tuple[Check, str | None, str | None]:
-    """The key's check, the key and its region (None when it fails)."""
+def _key(given: str | None, environ: Mapping[str, str]) -> tuple[Check, str | None]:
+    """The key's check and the key (None when it fails)."""
     key = _text(given, _ENV_KEY, environ)
     if key is None:
         if environ.get("EVALGENT_API_KEY", "").strip():
@@ -192,9 +183,8 @@ def _key(given: str | None, environ: Mapping[str, str]) -> tuple[Check, str | No
                     "key",
                     "fail",
                     f"{_ENV_KEY} isn't set (EVALGENT_API_KEY is set, but that one is Testing's)",
-                    f"set {_ENV_KEY} to your Observe ingest key (evg_..._ing_...)",
+                    f"set {_ENV_KEY} to your SDK key (ev_...): {_CREATE}",
                 ),
-                None,
                 None,
             )
         return (
@@ -202,55 +192,29 @@ def _key(given: str | None, environ: Mapping[str, str]) -> tuple[Check, str | No
                 "key",
                 "fail",
                 f"{_ENV_KEY} isn't set",
-                f"set {_ENV_KEY} to your ingest key from Evalgent (evg_..._ing_...)",
+                f"set {_ENV_KEY} to your SDK key (ev_...): {_CREATE}",
             ),
             None,
-            None,
         )
-    found = _KEY_PATTERN.match(key)
-    if found is None:
+    if not is_key(key):
         return (
             Check(
-                "key",
-                "fail",
-                f"{_ENV_KEY} isn't an Evalgent key (evg_...)",
-                "copy the ingest key again from Evalgent, in full, with no quotes or spaces",
+                "key", "fail", key_error(_ENV_KEY), "copy the key in full, with no quotes or spaces"
             ),
             None,
-            None,
         )
-    region, kind = found.group(1), found.group(2)
-    shown = f"evg_{region}_{kind}_…"
-    if kind == "mgt":
-        return (
-            Check(
-                "key",
-                "fail",
-                f"{shown} is a management key",
-                "the SDK takes an ingest key (evg_..._ing_...): make one in Evalgent",
-            ),
-            None,
-            None,
-        )
-    return Check("key", "pass", f"{shown} (ingest key, region {region})"), key, region
+    # Its kind isn't in its text: the connection check says when Evalgent refuses it.
+    return Check("key", "pass", "ev_… (an SDK key's form)"), key
 
 
-def _address(
-    given: str | None, region: str | None, environ: Mapping[str, str]
-) -> tuple[Check, str | None]:
+def _address(given: str | None, environ: Mapping[str, str]) -> tuple[Check, str | None]:
     url = _text(given, "EVALGENT_INGEST_URL", environ)
-    if region is None and url is None:
-        return Check("address", "skip", "needs a valid key (its region names the address)"), None
     try:
-        resolved = _ingest_url(url, region or "")
+        resolved = _ingest_url(url)
     except ConfigError as exc:
-        fix = (
-            "leave EVALGENT_INGEST_URL unset for Evalgent's own address, or use https://"
-            if url
-            else "set EVALGENT_INGEST_URL to your region's ingest address"
-        )
+        fix = "leave EVALGENT_INGEST_URL unset for Evalgent's own address, or use https://"
         return Check("address", "fail", str(exc), fix), None
-    where = "from EVALGENT_INGEST_URL" if url else f"region {region}'s default"
+    where = "from EVALGENT_INGEST_URL" if url else "Evalgent's default"
     return Check("address", "pass", f"{resolved} ({where})"), resolved
 
 
@@ -284,8 +248,8 @@ def _agent(
             "service",
         )
     agent = agent_id_from_name(program())
-    # Run as python -m evalgent_sdk, the program is verify itself: the agent's isn't known.
-    named = "" if agent == "evalgent-sdk" else f" ({agent!r})"
+    # Run as python -m evalgent, the program is verify itself: the agent's isn't known.
+    named = "" if agent == "evalgent" else f" ({agent!r})"
     return (
         Check(
             "agent_id",
@@ -294,7 +258,7 @@ def _agent(
             f"under the program's name{named}, which Evalgent keeps only for an agent added "
             "with that ID",
             "set EVALGENT_AGENT_ID to your agent's ID in Evalgent (a service running many "
-            "agents: also pass each call's with evalgent_sdk.agent(...))",
+            "agents: also pass each call's with evalgent.agent(...))",
         ),
         None,
         "program",
@@ -377,7 +341,7 @@ def _connection(
     path = f"{url}/v1/agents/{quote(agent, safe='')}/started"
     headers = {
         "authorization": f"Bearer {key}",
-        "user-agent": f"evalgent-sdk/{__version__} (verify)",
+        "user-agent": f"evalgent/{__version__} (verify)",
         "idempotency-key": str(uuid.uuid4()),
     }
     agent_ok = Check("agent_id", "pass", f"{agent}: an agent in Evalgent")
@@ -449,9 +413,10 @@ def _connection(
             ),
             None,
         )
-    if code in _KEY_ERRORS:
+    plainly = refusal(resp.status_code, code)
+    if plainly is not None:
         return (
-            Check("connection", "fail", f"Evalgent refused the key ({code})", _KEY_ERRORS[code]),
+            Check("connection", "fail", f"Evalgent refused the key ({code})", plainly),
             Check("agent_id", "skip", f"{agent} (not checked: the key was refused)"),
             None,
         )
@@ -503,8 +468,8 @@ def verify(
 
     env: Mapping[str, str] = os.environ if environ is None else environ
     switches_check = _switches(env)
-    key_check, key, region = _key(api_key, env)
-    address_check, url = _address(ingest_url, region, env)
+    key_check, key = _key(api_key, env)
+    address_check, url = _address(ingest_url, env)
     agent_check, agent, source = _agent(agent_id, env, program)
     agent_origin = "--agent-id" if agent_id and agent_id.strip() else "EVALGENT_AGENT_ID"
     framework_check, framework, framework_version = _framework(installed)

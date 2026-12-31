@@ -1,9 +1,9 @@
 """LiveKit Agents: one call per job, before ``session.start()``.
 
-    import evalgent_sdk
-    from evalgent_sdk import livekit as evalgent_livekit
+    import evalgent
+    from evalgent import livekit as evalgent_livekit
 
-    evalgent_sdk.init()                         # once at start-up: the settings
+    evalgent.init()                         # once at start-up: the settings
 
     async def entrypoint(ctx: JobContext) -> None:
         session = AgentSession(...)
@@ -60,8 +60,7 @@ try:
     from livekit.agents import tts as lk_tts
 except ImportError as missing:  # the client's own import: say what to install
     raise ImportError(
-        "evalgent_sdk.livekit needs LiveKit Agents 1.2.3 or newer: "
-        'pip install "evalgent-sdk[livekit]"'
+        'evalgent.livekit needs LiveKit Agents 1.2.3 or newer: pip install "evalgent[livekit]"'
     ) from missing
 from opentelemetry import trace
 
@@ -70,17 +69,17 @@ if TYPE_CHECKING:
 from opentelemetry.sdk.trace import Span
 from opentelemetry.trace import ProxyTracerProvider
 
-import evalgent_sdk
-from evalgent_sdk import _agent, _calls, _consent, _phone, _tracing
-from evalgent_sdk._background import Background
-from evalgent_sdk._client import Client
-from evalgent_sdk._config import Config
-from evalgent_sdk._setup import Role, Service, Setup, Tool
-from evalgent_sdk._tracing import Tracing
+import evalgent
+from evalgent import _agent, _calls, _consent, _instructions, _phone, _tracing
+from evalgent._background import Background
+from evalgent._client import Client
+from evalgent._config import Config
+from evalgent._setup import Role, Service, Setup, Tool
+from evalgent._tracing import Tracing
 
 __all__ = ["observe"]
 
-log = logging.getLogger("evalgent_sdk")
+log = logging.getLogger("evalgent")
 
 _CLOSE_WAIT_S: Final = 5.0  # for the recorder to finish its file
 # The whole end (file, consent, sends): LiveKit kills a job's process shutdown_process_timeout
@@ -387,6 +386,7 @@ class _Call:
         self.ctx = ctx
         self.session = session
         self.agent_id = config.agent_id  # the agent this call is for, set by observe()
+        self.kept = True  # sent at all: decided by observe(), at its start
         self.started_at: str | None = None
         self.ended_at: str | None = None
         self.setup: Setup | None = None
@@ -511,7 +511,7 @@ class _Call:
         """The recorder around the session's audio, once: inside ``session.start()``, just
         before the agent's activity starts, so a greeting in ``on_enter`` is recorded from its
         first frame."""
-        if self.config.record is False or self._record_tried or self._aborted:
+        if self.config.record is False or self._record_tried or self._aborted or not self.kept:
             return
         session = self.session
         if session.input.audio is None or session.output.audio is None:
@@ -652,6 +652,8 @@ class _Call:
     async def _line_after_session(self, call_id: str) -> None:
         if not self.config.trace:  # no spans at all
             return
+        if not self.kept or _instructions.STORE.paused(self.agent_id):
+            return
         loop = asyncio.get_running_loop()
         deadline = loop.time() + _SPAN_WAIT_S
         while getattr(self.session, "_session_span", None) is not None:
@@ -704,6 +706,7 @@ class _Call:
                 recording=self._recording(),
                 end_reason=end_reason,
                 agent_id=self.agent_id,
+                kept=self.kept,
             )
             await asyncio.to_thread(self.tracing.flush, 5.0)  # ended with the session
         except Exception as exc:
@@ -986,15 +989,15 @@ def _keep_until_done(future: asyncio.Future[None]) -> None:
 
 def observe(ctx: JobContext | Any, session: AgentSession[Any], agent_id: str | None = None) -> bool:
     """Observe this job's call; True when on. Call it once per job, before
-    ``session.start()``, after ``evalgent_sdk.init()``; a second call for the same session does
+    ``session.start()``, after ``evalgent.init()``; a second call for the same session does
     nothing. Never raises.
 
     ``agent_id`` is the agent this call is for, your own ID for it: else the one given
-    with ``evalgent_sdk.agent(...)`` around this call, else ``EVALGENT_AGENT_ID``, else the
+    with ``evalgent.agent(...)`` around this call, else ``EVALGENT_AGENT_ID``, else the
     name LiveKit dispatched the job to, else the program's name."""
     try:
-        state = evalgent_sdk._state  # pyright: ignore[reportPrivateUsage]
-        if state is None and evalgent_sdk._disabled:  # pyright: ignore[reportPrivateUsage]
+        state = evalgent._state  # pyright: ignore[reportPrivateUsage]
+        if state is None and evalgent._disabled:  # pyright: ignore[reportPrivateUsage]
             return False  # EVALGENT_ENABLED=false: said once, at init()
         if state is None:
             log.warning("evalgent: observe() before a successful init(); this call isn't observed")
@@ -1008,9 +1011,12 @@ def observe(ctx: JobContext | Any, session: AgentSession[Any], agent_id: str | N
         given = _agent.checked(agent_id) if agent_id is not None else _agent.GIVEN.get()
         dispatched: object = getattr(getattr(ctx, "job", None), "agent_name", None)
         call.agent_id = _agent.for_call(config, given, dispatched)
+        # Sent at all: decided once, now (Evalgent may pause an agent or sample calls).
+        call.kept = _instructions.STORE.admit(call.agent_id)
         # The rest of this job runs here, and its tasks start from here: its spans are the
         # call's agent's (no reset: the job's context ends with the job).
         _agent.CALL.set(call.agent_id)
+        _agent.KEPT.set(call.kept)
         setattr(session, _MARK, call)
         untyped: Any = session
         untyped.on("close", call.on_close)

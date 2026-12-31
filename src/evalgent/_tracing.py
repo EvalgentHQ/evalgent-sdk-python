@@ -32,7 +32,7 @@ import time
 import weakref
 from collections.abc import Callable, Mapping, Sequence
 from contextvars import ContextVar
-from typing import Any, Final, Literal
+from typing import Any, Final, Literal, cast
 
 import certifi
 import requests
@@ -46,18 +46,19 @@ from opentelemetry.sdk.trace.export import BatchSpanProcessor, SpanExporter, Spa
 from opentelemetry.sdk.trace.sampling import ALWAYS_ON
 from opentelemetry.trace import NoOpTracerProvider, ProxyTracerProvider
 
-from evalgent_sdk import _agent
-from evalgent_sdk._config import Config
-from evalgent_sdk._privacy import Filter
+from evalgent import _agent, _instructions
+from evalgent._config import Config
+from evalgent._privacy import Filter
 
 __all__ = ["PIPECAT", "EvalgentSpans", "Tracing", "attributes", "is_pipecat"]
 
-log = logging.getLogger("evalgent_sdk")
+log = logging.getLogger("evalgent")
 
 PIPECAT: Final = "pipecat"  # Pipecat's tracers: "pipecat" and "pipecat.turn"
 LIVEKIT: Final = "livekit-agents"  # LiveKit's tracer
 _ALWAYS_ON: Final = ("AlwaysOnSampler", "ParentBased{root:AlwaysOnSampler")
 EXPORT_TIMEOUT_S: Final = 3.0  # one export to Evalgent, its retries included
+_EXPORTER_HEADERS: Final = frozenset({"content-type", "user-agent"})  # the OTLP exporter's own
 
 Scope = Callable[[str], bool]
 # A Pipecat worker's route: "own" (the SDK's provider: the client hadn't turned tracing on), "shared"
@@ -129,8 +130,21 @@ def _in_time(work: Callable[[], bool], deadline: float) -> bool:
     return bool(done) and done[0]
 
 
+_DROPPED_MAX: Final = 10_000  # spans of calls not sent, open at once (the oldest forgotten)
+
+
+def _paused(span: ReadableSpan) -> bool:
+    """Whether Evalgent paused the agent this span is for (``pause_agent``)."""
+    if not _instructions.STORE.restricts_spans():
+        return False
+    agent: object = (span.attributes or {}).get("evalgent.agent_id")
+    return _instructions.STORE.paused(agent if isinstance(agent, str) else None)
+
+
 class EvalgentSpans(SpanProcessor):
-    """Names one framework's spans and sends them, batched, to Evalgent."""
+    """Names one framework's spans and sends them, batched, to Evalgent. A span of a call not
+    sent (``_agent.KEPT``: Evalgent paused its agent, or sampled it out, when it started) or of
+    an agent paused when it ends goes nowhere."""
 
     def __init__(
         self,
@@ -145,6 +159,8 @@ class EvalgentSpans(SpanProcessor):
         self._names = dict(names)
         self._scope = scope
         self._stamp = stamp
+        self._lock = threading.Lock()
+        self._dropped: dict[int, None] = {}  # span IDs of calls not sent, oldest first
 
     def failed(self) -> bool:
         """Whether an export failed since the last time this was asked."""
@@ -158,7 +174,8 @@ class EvalgentSpans(SpanProcessor):
     def send(self, span: ReadableSpan) -> None:
         """One of the SDK's own spans, ended (named already): queued after the spans this
         processor has already been handed, so exported with them or after them."""
-        self._batch.on_end(span)
+        if not _paused(span):
+            self._batch.on_end(span)
 
     def _ours(self, span: ReadableSpan) -> bool:
         found = span.instrumentation_scope
@@ -172,9 +189,22 @@ class EvalgentSpans(SpanProcessor):
                 span.set_attribute("evalgent.agent_id", agent)
             if self._stamp is not None:
                 self._stamp(span)
+            if not _agent.KEPT.get() and span.context is not None:
+                with self._lock:
+                    self._dropped[span.context.span_id] = None
+                    while len(self._dropped) > _DROPPED_MAX:
+                        del self._dropped[next(iter(self._dropped))]
 
     def on_end(self, span: ReadableSpan) -> None:
-        if self._ours(span):
+        if not self._ours(span):
+            return
+        context = span.context
+        if context is not None and self._dropped:
+            with self._lock:
+                if context.span_id in self._dropped:
+                    del self._dropped[context.span_id]
+                    return
+        if not _paused(span):
             self._batch.on_end(span)
 
     def shutdown(self) -> None:
@@ -222,19 +252,33 @@ def _exporter(config: Config) -> SpanExporter:
     # credentials never come to Evalgent, and Evalgent's key never goes to it.
     # Everything else is given too, so the client's OTEL_EXPORTER_OTLP_* settings (its own
     # collector's CA, timeout, compression, credential provider) aren't read.
+    authorization = f"Bearer {config.api_key}"
+    session = requests.Session()
     exporter = OTLPSpanExporter(
         endpoint=f"{config.ingest_url}/v1/traces",
-        headers={"authorization": f"Bearer {config.api_key}"},
+        headers={"authorization": authorization},
         certificate_file=certifi.where(),
         timeout=EXPORT_TIMEOUT_S,  # retries included: a flush at exit can't wait 10 s
         compression=Compression.NoCompression,
-        session=requests.Session(),
+        session=session,
     )
     # The client's mutual-TLS certificate (OTEL_EXPORTER_OTLP_CLIENT_*), which the exporter
-    # reads when none is given, isn't Evalgent's: none is sent.
+    # reads when none is given, isn't Evalgent's: none is sent. Up to OpenTelemetry 1.45.2 the
+    # exporter keeps it on itself; from 1.45.3 on the session it was given.
     for name in ("_client_cert", "_client_certificate_file", "_client_key_file"):
         if hasattr(exporter, name):
             setattr(exporter, name, None)
+    session.cert = None
+    session.verify = certifi.where()
+    # From 1.45.3 the exporter adds the client's OTEL_EXPORTER_OTLP_HEADERS to the headers given
+    # (before, given headers replaced them): only the exporter's own and Evalgent's key are kept.
+    client: Any = getattr(exporter, "_client", None)
+    headers: Any = getattr(client, "_headers", None)
+    if isinstance(headers, dict):
+        given = cast("dict[str, str]", headers)
+        kept = {key: value for key, value in given.items() if key.lower() in _EXPORTER_HEADERS}
+        kept["authorization"] = authorization
+        client._headers = kept
     return exporter
 
 

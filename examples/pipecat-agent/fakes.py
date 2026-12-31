@@ -58,6 +58,9 @@ class FakeLLMClient:
 
         self.chat = types.SimpleNamespace(completions=types.SimpleNamespace(create=create))
 
+    async def close(self) -> None:  # Pipecat 1.19 closes the service's client at cleanup
+        return None
+
     async def _stream(self, model: str, reply: dict[str, Any]) -> AsyncIterator[Any]:
         from openai.types.chat import ChatCompletionChunk
 

@@ -1,4 +1,4 @@
-"""How a LiveKit call ended, on the suite's LiveKit (1.8.6):
+"""How a LiveKit call ended, on the suite's LiveKit (1.9.7):
 
 - a SIP transfer LiveKit says succeeded ends it as ``transferred`` (the agent's), counted from
   when it was asked: the caller's line leaving the room while it goes through, or after it,
@@ -20,8 +20,8 @@ from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import StatusCode
 
-import evalgent_sdk
-from evalgent_sdk import _phone
+import evalgent
+from evalgent import _phone
 from lk_support import FakeRoom, caller, closed_on, phone_call, transfer_answer, transfers
 from support import Ingest
 
@@ -30,7 +30,7 @@ LEFT = rtc.DisconnectReason.CLIENT_INITIATED
 
 @pytest.fixture
 def on(settings: None, ours: InMemorySpanExporter) -> None:
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
 
 
 def _details(ingest: Ingest) -> dict[str, Any]:
@@ -39,7 +39,7 @@ def _details(ingest: Ingest) -> dict[str, Any]:
 
 
 def _line(exporter: InMemorySpanExporter) -> ReadableSpan:
-    assert evalgent_sdk.flush() is True
+    assert evalgent.flush() is True
     (line,) = [s for s in exporter.get_finished_spans() if s.name == _phone.SPAN]
     return line
 

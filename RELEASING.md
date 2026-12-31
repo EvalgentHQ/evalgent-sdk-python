@@ -46,13 +46,10 @@ and internal notes. The public repository starts from one squashed commit of thi
 
 6. **Claim the names** on PyPI under an organization account (not a personal one), with 2FA on
    every owner:
-   - `evalgent-sdk`: the package.
-   - `evalgent`: a placeholder, so nobody else takes it. Publish a minimal `0.0.0` that only
-     points to `evalgent-sdk` (README + empty module), or reserve it with a pending publisher
-     and publish later.
-   PyPI already treats `evalgent_sdk` and `evalgent.sdk` as `evalgent-sdk`, so only distinct
-   names (e.g. `evalgent-python`) would need claiming too.
-7. **Configure Trusted Publishing** for `evalgent-sdk` (PyPI > project > Publishing, or a
+   - `evalgent`: the package (import `evalgent`).
+   PyPI normalises names (PEP 503), so `Evalgent` is the same project; only distinct names
+   (e.g. `evalgent-python`) would need claiming too.
+7. **Configure Trusted Publishing** for `evalgent` (PyPI > project > Publishing, or a
    "pending publisher" before the first upload): owner and repository of the public repo,
    workflow `release.yml`, environment `pypi`. No API token is created or stored.
 8. **Create the `pypi` environment** in the public repository (Settings > Environments), limited
@@ -60,7 +57,7 @@ and internal notes. The public repository starts from one squashed commit of thi
 
 ## Every release
 
-1. Update `version` in `pyproject.toml` and `src/evalgent_sdk/_version.py`, and add the release
+1. Update `version` in `pyproject.toml` and `src/evalgent/_version.py`, and add the release
    to `CHANGELOG.md`.
 2. Merge to `main` with `ci` passing (checks, audit, and the compatibility matrix).
 3. Tag `vX.Y.Z` (or `vX.Y.ZbN`) on that commit and push the tag. `release.yml` checks the tag

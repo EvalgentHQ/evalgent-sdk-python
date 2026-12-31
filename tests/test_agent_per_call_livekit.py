@@ -1,5 +1,5 @@
 """The agent's ID per call, on LiveKit Agents. ``observe(ctx, session,
-agent_id=...)`` (or ``evalgent_sdk.agent(...)`` around it) names the job's agent: its spans,
+agent_id=...)`` (or ``evalgent.agent(...)`` around it) names the job's agent: its spans,
 details, recording and setup carry it. Without one, the service's own ID wins, then the name
 LiveKit dispatched the job to, then the program's name."""
 
@@ -11,8 +11,8 @@ import pytest
 from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-import evalgent_sdk
-from evalgent_sdk import livekit as evalgent_livekit
+import evalgent
+from evalgent import livekit as evalgent_livekit
 from lk_support import ROOM_SID, acme_agent, job, one_turn, run, session_for
 from support import AGENT, INGEST, KEY, Ingest
 
@@ -21,7 +21,7 @@ DISPATCHED = "evalgent-example"  # the agent name lk_support's job was dispatche
 
 @pytest.fixture
 def on(settings: None, ours: InMemorySpanExporter) -> None:
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
 
 
 @pytest.fixture
@@ -29,7 +29,7 @@ def program_named(ours: InMemorySpanExporter, monkeypatch: pytest.MonkeyPatch) -
     """No agent ID for the service."""
     monkeypatch.setenv("EVALGENT_OBS_API_KEY", KEY)
     monkeypatch.setenv("EVALGENT_INGEST_URL", INGEST)
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
 
 
 def _agents(spans: Sequence[ReadableSpan]) -> set[str]:
@@ -46,7 +46,7 @@ async def _call(agent_id: str | None = None) -> None:
     ctx, session = job(), session_for(actions)
     assert evalgent_livekit.observe(ctx, session, agent_id=agent_id) is True
     await run(ctx, session, acme_agent(actions), observe=False, caller_tone_s=0.3)
-    assert evalgent_sdk.flush() is True
+    assert evalgent.flush() is True
 
 
 async def test_livekit_observe_takes_the_agent_id(
@@ -65,12 +65,12 @@ async def test_livekit_observe_takes_the_agent_id(
 async def test_livekit_agent_block_around_observe(
     on: None, ingest: Ingest, ours: InMemorySpanExporter
 ) -> None:
-    with evalgent_sdk.agent("ag_block"):
+    with evalgent.agent("ag_block"):
         actions = one_turn()
         ctx, session = job(), session_for(actions)
         assert evalgent_livekit.observe(ctx, session) is True
     await run(ctx, session, acme_agent(actions), observe=False, caller_tone_s=0.3)
-    assert evalgent_sdk.flush() is True
+    assert evalgent.flush() is True
 
     assert _agent_of_call(ingest) == "ag_block"
     assert _agents(ours.get_finished_spans()) == {"ag_block"}
