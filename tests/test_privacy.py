@@ -267,6 +267,7 @@ def test_privacy_capture_content_true_sends_content(
     assert _attributes(ours, "llm").items() >= CONTENT.items()
 
 
+@pytest.mark.slow
 async def test_privacy_capture_content_false_on_a_real_pipecat_call(
     settings: None, ours: InMemorySpanExporter, ingest: Ingest
 ) -> None:

@@ -95,6 +95,7 @@ async def _one_call(agent: Any = None, *, sid: str = ROOM_SID, **kwargs: Any) ->
     await run(job(sid), session_for(actions), agent or WeatherAgent(), **kwargs)
 
 
+@pytest.mark.slow
 async def test_two_turn_call_traced_announced_and_uploaded(
     on: None, asked: None, ingest: Ingest, ours: InMemorySpanExporter, tmp_path: Path
 ) -> None:
@@ -225,6 +226,7 @@ async def test_call_end_starts_when_the_session_closes(on: None, ingest: Ingest)
     assert ingest.paths().count("POST /v1/calls") == 1
 
 
+@pytest.mark.serial
 async def test_call_end_capped(
     settings: None,
     ours: InMemorySpanExporter,
@@ -285,6 +287,7 @@ async def test_prompt_is_the_template(on: None, asked: None, ingest: Ingest) -> 
     assert setup["prompt"] == "Greet {name} by name.\n\nKeep it short."  # nothing filled in
 
 
+@pytest.mark.slow
 async def test_setup_announced_when_evalgent_asks(on: None, ingest: Ingest) -> None:
     """False, false, true over three jobs (each its own process in production): one
     announcement, after the third call's details and before its recording."""
@@ -361,6 +364,7 @@ async def test_clients_global_provider_kept(
 
 
 @pytest.mark.parametrize("wrapper", [WrappingProvider, OpaqueProvider], ids=["logfire", "ddtrace"])
+@pytest.mark.slow
 async def test_a_non_sdk_global_provider_keeps_its_spans(
     settings: None,
     ours: InMemorySpanExporter,

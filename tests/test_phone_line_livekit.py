@@ -369,6 +369,7 @@ async def test_line_reaches_evalgent_not_the_clients_exporters(
     assert through == [joined]
 
 
+@pytest.mark.slow
 async def test_room_without_events_still_ends_the_line(
     on: None, ingest: Ingest, ours: InMemorySpanExporter
 ) -> None:

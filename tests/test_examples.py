@@ -38,6 +38,8 @@ def test_example_agent_compiles(folder: Path) -> None:
     assert not (folder / "evalgent_setup.py").exists()  # the hand-wired snippet is gone
 
 
+@pytest.mark.e2e
+@pytest.mark.slow
 async def test_example_livekit_offline_run_observed(
     settings: None, asked: None, ours: InMemorySpanExporter, ingest: Ingest
 ) -> None:
@@ -59,6 +61,8 @@ async def test_example_livekit_offline_run_observed(
     assert ours.get_finished_spans()
 
 
+@pytest.mark.e2e
+@pytest.mark.slow
 async def test_example_offline_run_observed(
     settings: None, asked: None, ours: InMemorySpanExporter, ingest: Ingest
 ) -> None:

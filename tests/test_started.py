@@ -82,6 +82,7 @@ def test_started_carries_no_content(settings: None, started: None, ingest: Inges
     assert set(ingest.to(STARTED)[0].json()) <= FIELDS
 
 
+@pytest.mark.serial
 def test_started_never_blocks_or_raises_when_ingest_is_down(
     settings: None, started: None, httpx_mock: HTTPXMock, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -122,6 +123,7 @@ def test_started_down_logs_nothing_above_debug(
     assert "start-up" not in caplog.text
 
 
+@pytest.mark.serial
 def test_started_not_waited_for_by_flush(
     settings: None, started: None, httpx_mock: HTTPXMock, monkeypatch: pytest.MonkeyPatch
 ) -> None:

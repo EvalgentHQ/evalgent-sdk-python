@@ -590,6 +590,7 @@ async def test_a_refused_fetch_still_carries_a_notice(
     assert "A newer Evalgent SDK is available" in caplog.text
 
 
+@pytest.mark.serial
 async def test_fetch_times_out_to_defaults(ingest: Ingest, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(_instructions, "FETCH_TIMEOUT_S", 0.05)
     ingest.delay_s = 1.0
@@ -622,6 +623,7 @@ async def test_fetched_instructions_held_for_the_ttl(clock: list[float], ingest:
     assert STORE.content_allowed(AGENT)
 
 
+@pytest.mark.serial
 def test_init_fetches_in_the_background_without_waiting(
     settings: None, fetched: None, ingest: Ingest, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -669,6 +671,7 @@ async def test_no_instructions_change_nothing(ingest: Ingest) -> None:
 # ----------------------------------------------------------------------------- end to end
 
 
+@pytest.mark.slow
 async def test_on_a_pipecat_pipeline(
     settings: None,
     fetched: None,
@@ -704,6 +707,7 @@ async def test_on_a_pipecat_pipeline(
         assert not {n for n in (span.attributes or {}) if _privacy.is_content(n)}, span.name
 
 
+@pytest.mark.slow
 async def test_sampled_out_on_a_pipecat_pipeline(
     settings: None, ours: InMemorySpanExporter, ingest: Ingest, monkeypatch: pytest.MonkeyPatch
 ) -> None:

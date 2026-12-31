@@ -4,6 +4,7 @@ and Evalgent's span exporter kept in memory."""
 from __future__ import annotations
 
 import sys
+import types
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -36,6 +37,64 @@ _ENV = (
     "ENVIRONMENT",
     "SERVICE_VERSION",
 )
+
+
+def _call_runners() -> tuple[object, ...]:
+    """What runs a call end to end: a real Pipecat pipeline or LiveKit Agents session."""
+    import lk_support
+    import pc_support
+
+    return (
+        pc_support._run,  # pyright: ignore[reportPrivateUsage]
+        pc_support.quick,
+        pc_support.one_turn,
+        pc_support.two_turns,
+        pc_support.WorkerRunner,
+        lk_support.run,
+        lk_support.phone_call,
+        lk_support.session_for,
+        lk_support.acme_agent,
+    )
+
+
+def _runs_a_call(
+    code: types.CodeType, scope: dict[str, Any], runners: tuple[object, ...], seen: set[int]
+) -> bool:
+    """Whether this code (its nested functions and the module's own helpers it calls too) uses
+    one of ``runners``."""
+    if id(code) in seen:
+        return False
+    seen.add(id(code))
+    names = set(code.co_names)
+    if names & {"pc_support", "lk_support"} and names & {
+        getattr(runner, "__name__", "") for runner in runners
+    }:
+        return True  # imported inside the test
+    for name in code.co_names:
+        found = scope.get(name)
+        if any(found is runner for runner in runners):
+            return True
+        if isinstance(found, types.FunctionType) and found.__module__ == scope.get("__name__"):
+            if _runs_a_call(found.__code__, scope, runners, seen):
+                return True
+    return any(
+        isinstance(const, types.CodeType) and _runs_a_call(const, scope, runners, seen)
+        for const in code.co_consts
+    )
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """Markers (registered in pyproject.toml): ``e2e`` on a test that runs a call through a real
+    pipeline (unless it says so itself), ``unit`` on every other."""
+    runners = _call_runners()
+    for item in items:
+        if item.get_closest_marker("e2e") is None and isinstance(item, pytest.Function):
+            function: object = item.obj  # pyright: ignore[reportUnknownMemberType]
+            code: types.CodeType | None = getattr(function, "__code__", None)
+            if code is not None and _runs_a_call(code, item.module.__dict__, runners, set()):
+                item.add_marker(pytest.mark.e2e)
+        if item.get_closest_marker("e2e") is None:
+            item.add_marker(pytest.mark.unit)
 
 
 @pytest.fixture(autouse=True)

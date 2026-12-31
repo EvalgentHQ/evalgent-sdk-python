@@ -68,11 +68,22 @@ dev = [
   "pytest-httpx>=0.34",
   "pyright>=1.1.390",
   "ruff>=0.8",
+  "pytest-xdist>=3.6",
+  "pytest-testmon>=2.1",
 ]
 
+# In parallel: `uv run pytest -m "not serial" -n auto`, then `uv run pytest -m serial`.
+# Only the tests the change touches: `uv run pytest --testmon` (its data in .testmondata).
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+addopts = ["--strict-markers"]
+markers = [
+  "unit: in-process, no call run (set on every test not marked e2e)",
+  "e2e: runs a call end to end through a real Pipecat pipeline or LiveKit Agents session",
+  "slow: takes several seconds",
+  "serial: not run alongside other tests (run in its own pass, without -n)",
+]
 
 [tool.pyright]
 include = ["src", "tests"]

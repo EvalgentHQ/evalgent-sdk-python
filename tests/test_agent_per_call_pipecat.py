@@ -67,6 +67,7 @@ async def test_per_call_id_on_every_span_and_call(
     assert all((s.attributes or {}).get("evalgent.agent_id") == "ag_123" for s in lines)
 
 
+@pytest.mark.slow
 async def test_two_agents_in_one_process_kept_apart(
     on: None, asked: None, ingest: Ingest, ours: InMemorySpanExporter
 ) -> None:
@@ -85,6 +86,7 @@ async def test_two_agents_in_one_process_kept_apart(
     assert announced == ["POST /v1/agents/ag_a/announcements", "POST /v1/agents/ag_b/announcements"]
 
 
+@pytest.mark.slow
 async def test_falls_back_in_order(on: None, ingest: Ingest, ours: InMemorySpanExporter) -> None:
     with evalgent.agent("ag_a"):
         named = build(conversation_id="call-a")
@@ -96,6 +98,7 @@ async def test_falls_back_in_order(on: None, ingest: Ingest, ours: InMemorySpanE
     assert _details(ingest) == {"call-a": "ag_a", "call-b": AGENT}  # EVALGENT_AGENT_ID's
 
 
+@pytest.mark.slow
 async def test_no_agent_id_warns_once(
     program_named: None, ingest: Ingest, caplog: pytest.LogCaptureFixture
 ) -> None:

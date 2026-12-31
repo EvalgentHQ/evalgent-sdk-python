@@ -217,6 +217,7 @@ async def test_call_answer_says_the_refusal(ingest: Ingest) -> None:
     assert answer.reply is not None
 
 
+@pytest.mark.slow
 async def test_on_a_pipecat_pipeline(
     settings: None, ours: Any, ingest: Ingest, monkeypatch: pytest.MonkeyPatch
 ) -> None:

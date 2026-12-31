@@ -41,6 +41,7 @@ def unreachable(settings: None, monkeypatch: pytest.MonkeyPatch) -> None:
     _state().worker = build()  # the first call's worker: Evalgent's processor in place
 
 
+@pytest.mark.serial
 def test_flush_keeps_its_timeout_when_evalgent_is_unreachable(unreachable: None) -> None:
     _span()
     began = time.monotonic()
@@ -68,6 +69,8 @@ def test_flush_false_when_an_export_failed(settings: None, monkeypatch: pytest.M
     assert evalgent.flush() is True  # nothing failed since
 
 
+@pytest.mark.serial
+@pytest.mark.slow
 def test_exit_flush_within_its_budget(unreachable: None) -> None:
     """About 5 s in all, with spans that can't be sent and a send that never ends."""
 

@@ -86,6 +86,8 @@ def choices_unlogged() -> Iterator[None]:
 # ----------------------------------------------------------------------------- the call
 
 
+@pytest.mark.e2e
+@pytest.mark.slow
 def test_compat_neutral_call_on_this_pipecat() -> None:
     """The generation-neutral call (three calls, Evalgent captured) on the suite's Pipecat."""
     done = subprocess.run(  # noqa: S603 - this interpreter, this test's own code
@@ -189,6 +191,7 @@ def test_compat_recording_started_at_start_frame_before_1_5(
     assert _pipecat_compat.detect().recorder_start == "at_start"
 
 
+@pytest.mark.serial
 async def test_compat_call_recorded_before_1_5(
     recorder_before_1_5: None, settings: None, ours: InMemorySpanExporter, ingest: Ingest
 ) -> None:
@@ -207,6 +210,7 @@ async def test_compat_call_recorded_before_1_5(
     assert not right.any()
 
 
+@pytest.mark.serial
 async def test_compat_stop_frame_before_1_5(
     recorder_before_1_5: None, settings: None, ours: InMemorySpanExporter, ingest: Ingest
 ) -> None:

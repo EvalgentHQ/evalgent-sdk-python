@@ -70,6 +70,8 @@ def _no_job() -> None:
 # ----------------------------------------------------------------------------- step A
 
 
+@pytest.mark.e2e
+@pytest.mark.slow
 def test_neutral_livekit_call_on_this_livekit() -> None:
     """The generation-neutral call (three calls, Evalgent captured) on the suite's LiveKit."""
     done = subprocess.run(  # noqa: S603 - this interpreter, this test's own code

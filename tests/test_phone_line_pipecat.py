@@ -252,6 +252,7 @@ async def test_unusable_processor_under_continue_is_not_the_end(
     assert _details(ingest)["end_reason"] == "agent_hung_up"
 
 
+@pytest.mark.slow
 async def test_pipeline_failure_sends_error(
     on: None, ingest: Ingest, ours: InMemorySpanExporter, monkeypatch: pytest.MonkeyPatch
 ) -> None:

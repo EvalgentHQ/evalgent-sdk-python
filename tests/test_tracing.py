@@ -175,6 +175,7 @@ def _conversations(exporter: InMemorySpanExporter) -> set[str]:
     }
 
 
+@pytest.mark.slow
 async def test_tracing_decided_per_worker(
     settings: None, ours: InMemorySpanExporter, ingest: Ingest
 ) -> None:

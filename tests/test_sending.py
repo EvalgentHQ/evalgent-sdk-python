@@ -50,6 +50,7 @@ def server() -> Iterator[tuple[str, list[str]]]:
     httpd.shutdown()
 
 
+@pytest.mark.slow
 def test_sends_still_made_when_the_process_exits(
     server: tuple[str, list[str]], tmp_path: Path
 ) -> None:

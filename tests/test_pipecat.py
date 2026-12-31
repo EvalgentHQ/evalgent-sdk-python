@@ -72,6 +72,7 @@ def agent_tone(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(fakes._Speech, "iter_bytes", iter_bytes)  # pyright: ignore[reportPrivateUsage]
 
 
+@pytest.mark.slow
 async def test_two_turn_call_traced_announced_and_uploaded(
     on: None, asked: None, ingest: Ingest, ours: InMemorySpanExporter, tmp_path: Path
 ) -> None:
@@ -149,6 +150,7 @@ async def test_recording_caller_left(on: None, ingest: Ingest, tmp_path: Path) -
     assert _leftovers(tmp_path) == []
 
 
+@pytest.mark.slow
 async def test_recording_agent_right_and_not_silent(
     on: None, ingest: Ingest, agent_tone: None
 ) -> None:
@@ -170,6 +172,7 @@ async def test_recording_starts_at_its_first_audio(on: None, ingest: Ingest) -> 
     assert 0.8 < (recording - started).total_seconds() < 3
 
 
+@pytest.mark.serial
 async def test_stop_frame_ends_the_call_and_its_recording(on: None, ingest: Ingest) -> None:
     """StopFrame stops the recorder too, with its last chunk, and no wait for it."""
     began = time.monotonic()
@@ -220,6 +223,7 @@ async def test_prompt_from_the_contexts_system_messages(
     assert ingest.to("/v1/calls")[0].json()["setup_id"] == announcement["setup_id"]
 
 
+@pytest.mark.slow
 async def test_setup_announced_when_evalgent_asks(on: None, ingest: Ingest) -> None:
     """Evalgent counts the calls; its reply says false, false, then true (the third
     call): exactly one announcement, after that call's details and before its recording. Each
@@ -235,6 +239,7 @@ async def test_setup_announced_when_evalgent_asks(on: None, ingest: Ingest) -> N
     assert setup_ids == {ingest.to(ANNOUNCEMENTS)[0].json()["setup_id"]}
 
 
+@pytest.mark.slow
 async def test_setup_announced_whenever_asked_once_a_process(on: None, ingest: Ingest) -> None:
     """Evalgent counts only the calls it has processed, so the question can come later
     than the third call, and again: the setup is sent at the first true, once."""
@@ -246,6 +251,7 @@ async def test_setup_announced_whenever_asked_once_a_process(on: None, ingest: I
     assert ingest.sent[at - 1].json()["call_id"] == "call-3"
 
 
+@pytest.mark.slow
 async def test_reply_without_the_question_announces_nothing(on: None, ingest: Ingest) -> None:
     """A reply without announce_setup (an older Evalgent) asks for nothing."""
     ingest.asks = None
@@ -263,6 +269,7 @@ async def test_details_not_taken_announce_nothing(on: None, ingest: Ingest) -> N
     assert ingest.to(RECORDING)  # the recording still goes
 
 
+@pytest.mark.slow
 async def test_prompt_template_announced_at_the_first_call(
     settings: None, ours: InMemorySpanExporter, ingest: Ingest
 ) -> None:
@@ -502,6 +509,7 @@ async def test_disk_full_means_no_recording_not_a_broken_call(
     assert ingest.paths() == ["POST /v1/calls"]
 
 
+@pytest.mark.slow
 async def test_observer_failure_never_breaks_the_call(
     on: None, ingest: Ingest, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -248,6 +248,7 @@ def test_init_removes_day_old_recordings(settings: None, tmp_path: Path) -> None
     assert sorted(p.name for p in tmp_path.iterdir()) == ["evalgent-c3.wav", "someone-else.wav"]
 
 
+@pytest.mark.serial
 async def test_record_function_asked_per_call(monkeypatch: pytest.MonkeyPatch) -> None:
     asked: list[str] = []
 
