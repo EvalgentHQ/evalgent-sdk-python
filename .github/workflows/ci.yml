@@ -29,7 +29,9 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check src tests
       - run: uv run pyright
-      - run: uv run pytest -q
+      # In parallel, then the tests that time themselves (marked serial) on their own.
+      - run: uv run pytest -q -m "not serial" -n auto
+      - run: uv run pytest -q -m serial
 
   audit:
     runs-on: ubuntu-latest
