@@ -1,5 +1,5 @@
-"""``python -m evalgent_sdk verify [--json] [--agent-id ID]``: check this setup (see
-:mod:`evalgent_sdk._verify`). Exits 0 only when every check passes."""
+"""``python -m evalgent verify [--json] [--agent-id ID]``: check this setup (see
+:mod:`evalgent._verify`). Exits 0 only when every check passes."""
 
 from __future__ import annotations
 
@@ -7,11 +7,11 @@ import argparse
 import sys
 from collections.abc import Sequence
 
-from evalgent_sdk._verify import verify
+from evalgent._verify import verify
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="python -m evalgent_sdk")
+    parser = argparse.ArgumentParser(prog="python -m evalgent")
     commands = parser.add_subparsers(dest="command", required=True)
     check = commands.add_parser(
         "verify",

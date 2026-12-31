@@ -13,7 +13,7 @@ from types import ModuleType
 import pytest
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-import evalgent_sdk
+import evalgent
 from support import AGENT, REPO, Ingest
 
 PIPECAT = REPO / "examples" / "pipecat-agent"
@@ -38,13 +38,15 @@ def test_example_agent_compiles(folder: Path) -> None:
     assert not (folder / "evalgent_setup.py").exists()  # the hand-wired snippet is gone
 
 
+@pytest.mark.e2e
+@pytest.mark.slow
 async def test_example_livekit_offline_run_observed(
     settings: None, asked: None, ours: InMemorySpanExporter, ingest: Ingest
 ) -> None:
     sys.modules.pop("lkfakes", None)
-    offline = _load(LIVEKIT, "offline")  # its evalgent_sdk.init() runs at import
+    offline = _load(LIVEKIT, "offline")  # its evalgent.init() runs at import
     await offline.main()
-    assert evalgent_sdk.flush() is True
+    assert evalgent.flush() is True
     room = offline.ROOM_SID
     assert ingest.paths() == [
         "POST /v1/calls",
@@ -59,12 +61,14 @@ async def test_example_livekit_offline_run_observed(
     assert ours.get_finished_spans()
 
 
+@pytest.mark.e2e
+@pytest.mark.slow
 async def test_example_offline_run_observed(
     settings: None, asked: None, ours: InMemorySpanExporter, ingest: Ingest
 ) -> None:
-    offline = _load(PIPECAT, "offline")  # its evalgent_sdk.init() runs at import
+    offline = _load(PIPECAT, "offline")  # its evalgent.init() runs at import
     assert await offline.main() == [offline.CALL_ID]
-    assert evalgent_sdk.flush() is True
+    assert evalgent.flush() is True
 
     call_id = offline.CALL_ID
     assert ingest.paths() == [

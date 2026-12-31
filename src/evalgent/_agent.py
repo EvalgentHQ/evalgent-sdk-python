@@ -3,7 +3,7 @@ each call says which one it is, so one service can run many agents.
 
 A call's agent is the first of:
 
-1. the ID given with ``evalgent_sdk.agent(...)`` around building the call's Pipecat worker, or
+1. the ID given with ``evalgent.agent(...)`` around building the call's Pipecat worker, or
    to LiveKit's ``observe(..., agent_id=...)``;
 2. the service's own ID: ``EVALGENT_AGENT_ID`` or ``init(agent_id=...)``;
 3. LiveKit's own name for the agent the job was dispatched to, when it has one;
@@ -23,20 +23,23 @@ from collections.abc import Generator
 from contextvars import ContextVar
 from typing import Final
 
-from evalgent_sdk._config import Config, is_agent_id
+from evalgent._config import Config, is_agent_id
 
-__all__ = ["CALL", "agent", "checked", "for_call", "reset"]
+__all__ = ["CALL", "KEPT", "agent", "checked", "for_call", "reset"]
 
-log = logging.getLogger("evalgent_sdk")
+log = logging.getLogger("evalgent")
 
 # The ID given with agent(...), while its block runs (checked: None when malformed).
 GIVEN: ContextVar[str | None] = ContextVar("evalgent_agent_given", default=None)
 # The agent of the call running here, while it runs: the agent its spans are stamped with.
 CALL: ContextVar[str | None] = ContextVar("evalgent_call_agent", default=None)
+# Whether the call running here is sent (False: Evalgent paused its agent, or sampled it out,
+# when it started): its spans go nowhere.
+KEPT: ContextVar[bool] = ContextVar("evalgent_call_kept", default=True)
 
 _FALLBACK_WARNING: Final = (
     "evalgent: this call has no agent ID, so it's sent as %r, the %s's name. Evalgent keeps it "
-    "only for an agent added with that ID: pass your agent's ID with evalgent_sdk.agent(...) "
+    "only for an agent added with that ID: pass your agent's ID with evalgent.agent(...) "
     "or EVALGENT_AGENT_ID"
 )
 _MALFORMED_WARNING: Final = (

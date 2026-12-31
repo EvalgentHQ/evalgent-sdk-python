@@ -16,9 +16,9 @@ from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from pytest_httpx import HTTPXMock
 
-from evalgent_sdk import _tracing
-from evalgent_sdk._client import Client
-from evalgent_sdk._config import load
+from evalgent import _tracing
+from evalgent._client import Client
+from evalgent._config import load
 from support import AGENT, KEY, Ingest
 
 PATHED = "https://example.test/ingest"

@@ -19,11 +19,11 @@ from livekit.agents import (
 )
 from livekit.plugins import cartesia, deepgram, openai, silero
 
-import evalgent_sdk
-from evalgent_sdk import livekit as evalgent_livekit
+import evalgent
+from evalgent import livekit as evalgent_livekit
 
 # Evalgent: once at start-up (each job process imports this module).
-evalgent_sdk.init()
+evalgent.init()
 
 
 class WeatherAgent(Agent):

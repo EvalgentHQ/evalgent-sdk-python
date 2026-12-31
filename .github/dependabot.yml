@@ -5,8 +5,13 @@ updates:
     directory: /
     schedule:
       interval: weekly
-  # The SDK's Python dependencies.
-  - package-ecosystem: pip
+  # The SDK's Python dependencies, through uv so uv.lock is updated with them (the `pip` ecosystem
+  # edited pyproject.toml only, and CI's `uv export --locked` refused every such PR).
+  # lockfile-only: the ranges in pyproject.toml stay as wide as they are (a library must not make
+  # customers upgrade httpx/requests to install it); only the tested versions in uv.lock move.
+  # Raise a range by hand, deliberately, when the SDK needs a newer version.
+  - package-ecosystem: uv
     directory: /
     schedule:
       interval: weekly
+    versioning-strategy: lockfile-only

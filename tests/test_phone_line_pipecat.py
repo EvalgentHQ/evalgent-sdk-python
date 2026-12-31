@@ -1,4 +1,4 @@
-"""The phone line from Pipecat, on the suite's Pipecat (1.12)
+"""The phone line from Pipecat, on the suite's Pipecat (1.19)
 against a fake Evalgent. The transport's own events say the caller's line connected and that
 the caller left; the frames an observer sees say the agent ended the call, a fatal error, and
 each keypad press (its time only, never the digit). Who ended the call goes in the call
@@ -26,10 +26,10 @@ from pipecat.pipeline.worker import PipelineWorker, ProcessorUnusablePolicy
 from pipecat.processors.frame_processor import FrameDirection
 from pipecat.workers.runner import WorkerRunner
 
-import evalgent_sdk
-from evalgent_sdk import _phone
-from evalgent_sdk._tracing import EvalgentSpans
-from evalgent_sdk._version import __version__
+import evalgent
+from evalgent import _phone
+from evalgent._tracing import EvalgentSpans
+from evalgent._version import __version__
 from pc_support import CALL_ID, PhoneTransport, build
 from support import AGENT, Ingest, written
 
@@ -39,7 +39,7 @@ END_TASK_FRAME: Any = vars(pipecat_frames)["EndTaskFrame"]  # EndWorkerFrame's a
 
 @pytest.fixture
 def on(settings: None, ours: InMemorySpanExporter) -> None:
-    assert evalgent_sdk.init() is True
+    assert evalgent.init() is True
 
 
 async def _call(
@@ -94,7 +94,7 @@ def _details(ingest: Ingest) -> dict[str, Any]:
 
 
 def _line(exporter: InMemorySpanExporter) -> ReadableSpan:
-    assert evalgent_sdk.flush() is True
+    assert evalgent.flush() is True
     lines = [s for s in exporter.get_finished_spans() if s.name == _phone.SPAN]
     assert len(lines) == 1
     return lines[0]
@@ -252,6 +252,7 @@ async def test_unusable_processor_under_continue_is_not_the_end(
     assert _details(ingest)["end_reason"] == "agent_hung_up"
 
 
+@pytest.mark.slow
 async def test_pipeline_failure_sends_error(
     on: None, ingest: Ingest, ours: InMemorySpanExporter, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -260,7 +261,7 @@ async def test_pipeline_failure_sends_error(
 
     async def failing(self: PipelineWorker) -> None:
         await asyncio.sleep(0.3)
-        raise RuntimeError("the caller's PIN 2580")
+        raise RuntimeError("the caller's PIN QZXK")
 
     monkeypatch.setattr(PipelineWorker, "_wait_for_pipeline_finished", failing)
     worker = build(io=PhoneTransport())
@@ -271,7 +272,7 @@ async def test_pipeline_failure_sends_error(
     assert details["end_reason"] == "error"
     attributes = dict(_line(ours).attributes or {})
     assert attributes["evalgent.end_cause"] == "RuntimeError"
-    assert not [said for said in written(ingest) if "2580" in said]
+    assert not [said for said in written(ingest) if "QZXK" in said]
 
 
 async def test_no_transport_events_and_no_end_says_nothing(
@@ -331,7 +332,7 @@ async def test_line_span_times_and_scope(
     line = _line(ours)
     assert line.instrumentation_scope is not None
     assert (line.instrumentation_scope.name, line.instrumentation_scope.version) == (
-        "evalgent_sdk",
+        "evalgent",
         __version__,
     )
     assert line.parent is None
@@ -367,7 +368,7 @@ async def test_line_after_the_conversation_span_own_route(
         await worker.queue_frame(EndFrame())
 
     await _call(drive)
-    assert evalgent_sdk.flush() is True
+    assert evalgent.flush() is True
     assert _order(ours) == ["conversation", _phone.SPAN]
 
 
@@ -394,12 +395,12 @@ async def test_line_after_the_conversation_span_shared_route(
         await worker.queue_frame(EndFrame())
 
     await _call(drive, enable_tracing=True)
-    assert evalgent_sdk.flush() is True
+    assert evalgent.flush() is True
     assert _order(ours) == ["conversation", _phone.SPAN]
     their_names = {s.name for s in theirs.get_finished_spans()}
     assert "conversation" in their_names
     assert _phone.SPAN not in their_names
-    state = evalgent_sdk._state  # pyright: ignore[reportPrivateUsage]
+    state = evalgent._state  # pyright: ignore[reportPrivateUsage]
     assert state is not None
     joined = state.tracing.spans_for(provider, "pipecat")
     assert joined is not state.tracing.spans_for(None, "pipecat")  # not the SDK's own's

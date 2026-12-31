@@ -38,18 +38,18 @@ from opentelemetry.context import Context
 from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.trace import Status, StatusCode
 
-from evalgent_sdk._tracing import EvalgentSpans, Tracing
-from evalgent_sdk._version import __version__
+from evalgent._tracing import EvalgentSpans, Tracing
+from evalgent._version import __version__
 
 __all__ = ["DTMF", "SCOPE", "SPAN", "TRANSFERRED", "Ended", "PhoneLine", "cause", "now_ns", "send"]
 
-log = logging.getLogger("evalgent_sdk")
+log = logging.getLogger("evalgent")
 
 EndedBy = Literal["caller", "agent", "error"]
 Outcome = Literal["caller", "agent", "transferred", "error", "rejected", "no_answer"]
 
 SPAN: Final = "evalgent.phone_line"
-SCOPE: Final = "evalgent_sdk"  # the tracer's name; its version is the SDK's
+SCOPE: Final = "evalgent"  # the tracer's name; its version is the SDK's
 DTMF: Final = "evalgent.dtmf"  # a keypad press: a time, no attributes
 TRANSFERRED: Final = "evalgent.transferred"  # LiveKit only
 # Each outcome: who ended the call (the span's evalgent.ended_by), and the details' end_reason

@@ -21,3 +21,6 @@ build/
 .env.*.local
 *.pem
 *.key
+
+# Tests
+.testmondata*

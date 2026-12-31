@@ -18,9 +18,9 @@ from typing import Any
 import httpx
 import pytest
 
-from evalgent_sdk import _background, _client
-from evalgent_sdk._background import Background
-from evalgent_sdk._config import Config
+from evalgent import _background, _client
+from evalgent._background import Background
+from evalgent._config import Config
 from support import AGENT, KEY
 
 
@@ -50,6 +50,7 @@ def server() -> Iterator[tuple[str, list[str]]]:
     httpd.shutdown()
 
 
+@pytest.mark.slow
 def test_sends_still_made_when_the_process_exits(
     server: tuple[str, list[str]], tmp_path: Path
 ) -> None:
@@ -58,10 +59,10 @@ def test_sends_still_made_when_the_process_exits(
     url, received = server
     script = tmp_path / "agent.py"
     script.write_text(
-        "import evalgent_sdk\n"
-        "from evalgent_sdk import _client\n"
-        f"assert evalgent_sdk.init(api_key={KEY!r}, agent_id={AGENT!r}, ingest_url={url!r})\n"
-        "state = evalgent_sdk._state\n"
+        "import evalgent\n"
+        "from evalgent import _client\n"
+        f"assert evalgent.init(api_key={KEY!r}, agent_id={AGENT!r}, ingest_url={url!r})\n"
+        "state = evalgent._state\n"
         "client = _client.Client(state.config)\n"
         "state.background.submit(client.call_details({'call_id': 'exit-1'}))\n"
         "# the process ends here, the send still on its way\n",
@@ -88,7 +89,7 @@ async def test_runtime_error_is_a_failed_send(
     monkeypatch.setattr(_client, "_BACKOFF_S", 0.01)
     monkeypatch.setattr(httpx.AsyncClient, "post", post)
     config = Config(api_key=KEY, agent_id=AGENT, ingest_url="http://localhost:9")
-    with caplog.at_level(logging.WARNING, logger="evalgent_sdk"):
+    with caplog.at_level(logging.WARNING, logger="evalgent"):
         assert await _client.Client(config).call_details({"call_id": "c1"}) is None
     assert len(tries) == 3
     assert "RuntimeError" in caplog.text
@@ -108,7 +109,7 @@ def test_pending_sends_bounded(
         return i
 
     try:
-        with caplog.at_level(logging.WARNING, logger="evalgent_sdk"):
+        with caplog.at_level(logging.WARNING, logger="evalgent"):
             futures = [background.submit(slow(i)) for i in range(3)]
         release.set()
         assert background.wait(5) is True

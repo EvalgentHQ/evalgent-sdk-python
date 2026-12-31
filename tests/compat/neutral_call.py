@@ -1,6 +1,6 @@
 """A generation-neutral Pipecat call for the Evalgent SDK: it finds what it needs in
 Pipecat by feature detection only, so the same check runs in one environment per Pipecat version
-(``run_matrix.py``, 0.0.55 to 1.12) and in the main suite (test_pipecat_compat.py).
+(``run_matrix.py``, 0.0.55 to 1.19) and in the main suite (test_pipecat_compat.py).
 
 Pipecat's real OpenAI services sit in the pipeline (never called: no keys, no network), between
 an input and an output transport, with the context aggregators (the universal ones where Pipecat
@@ -48,15 +48,15 @@ from loguru import logger
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from pipecat.frames.frames import DataFrame, EndFrame, InputAudioRawFrame, TTSAudioRawFrame
 
-import evalgent_sdk
-from evalgent_sdk import _client, _tracing
+import evalgent
+from evalgent import _client, _tracing
 
 logger.remove()  # Pipecat's own log: its warnings only
 logger.add(sys.stderr, level="WARNING")
 
 AGENT_ID = "neutral-agent"
 PROMPT = "You are a helpful voice assistant."
-KEY = "evg_us_ing_" + "a" * 16 + "_" + "b" * 32  # a made-up ingest key: nothing is sent
+KEY = "ev_" + "a" * 16 + "b" * 32  # a made-up SDK key: nothing is sent
 SR = 16000
 CALLER, AGENT = 1000, 2000  # each side's constant level, found again in the recording
 FRAME_S = 0.02
@@ -412,7 +412,7 @@ STARTED_FIELDS = {
 def started_problems(agent_id: str, framework: str, words: list[str]) -> list[str]:
     """The start-up signal: sent once, before the calls, with which SDK runs where
     and nothing said (none of ``words``)."""
-    state: Any = getattr(evalgent_sdk, "_state", None)
+    state: Any = getattr(evalgent, "_state", None)
     future: Any = getattr(state, "started", None)
     if future is not None:
         future.result(10)
@@ -461,7 +461,7 @@ def _phone_line(ids: list[str], details: list[dict[str, Any]], takes: dict[str, 
         ending = ENDINGS[i % len(ENDINGS)]
         by = "caller" if ending == "caller" else "agent"
         scope = line.instrumentation_scope.name if line.instrumentation_scope else None
-        if scope != "evalgent_sdk" or attrs.get("evalgent.agent_id") != AGENT_ID:
+        if scope != "evalgent" or attrs.get("evalgent.agent_id") != AGENT_ID:
             problems.append(f"{call_id}: the line's scope or names: {scope}")
         if (
             attrs.get("evalgent.ended_by") != by
@@ -526,11 +526,11 @@ def check(calls: int, observed: list[bool], takes: dict[str, bool]) -> list[str]
 def main() -> int:
     calls = int(sys.argv[1]) if len(sys.argv) > 1 else 3
     takes: dict[str, bool] = {}
-    if evalgent_sdk.init(api_key=KEY, agent_id=AGENT_ID, ingest_url="http://localhost:9"):
+    if evalgent.init(api_key=KEY, agent_id=AGENT_ID, ingest_url="http://localhost:9"):
         results = [
             asyncio.run(one_call(f"neutral-{i}", ENDINGS[i % len(ENDINGS)])) for i in range(calls)
         ]
-        evalgent_sdk.flush(10)
+        evalgent.flush(10)
         takes = results[0][1]
         problems = check(calls, [seen for seen, _ in results], takes)
         problems += started_problems(AGENT_ID, "pipecat", ["helpful", "weather"])
