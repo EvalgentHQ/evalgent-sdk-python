@@ -3,13 +3,11 @@
 Evalgent's Python SDK for voice agents. Add one line, and every call your Pipecat or LiveKit
 Agents voice agent takes reaches [Evalgent](https://evalgent.com) for testing and observability.
 
-**In beta.**
-
 ## Install
 
 ```bash
-pip install "evalgent[pipecat]>=0.1.0b6"   # Pipecat
-pip install "evalgent[livekit]>=0.1.0b6"   # LiveKit Agents
+pip install "evalgent[pipecat]>=1.0,<2"   # Pipecat
+pip install "evalgent[livekit]>=1.0,<2"   # LiveKit Agents
 ```
 
 Python 3.11+. Pipecat 0.0.68+ or LiveKit Agents 1.2.3+.
@@ -74,6 +72,33 @@ your agent if Evalgent can't be reached.
 
 Each setting is an argument to `init()`. Recording calls may need the caller's consent where
 you operate.
+
+## How Evalgent adjusts the SDK
+
+So you don't need a new release for every change, Evalgent's replies can ask the SDK to adjust
+what it sends. When it starts, the SDK also asks once, in the background (your agent never
+waits for it). Evalgent can ask the SDK to:
+
+- send an agent's setup once (a prompt filled in per caller is still only sent once the same
+  one repeats across calls);
+- pause sending an agent's calls for up to an hour (for example while Monitoring is off for
+  it);
+- leave out an agent's content (transcripts, prompts, tool data), keeping timings;
+- send only a share of calls (whole calls, never parts);
+- wait up to an hour before sending again;
+- print a short notice, such as when a newer SDK is available.
+
+Evalgent can't make the SDK send more than your settings allow: your local settings always win
+when they're stricter, so it can't turn content back on or record calls you've turned off. It
+can't change where the SDK sends data, run code, or have the SDK print its own text. Anything
+the SDK doesn't recognise, or that's out of bounds, is ignored. What it's asked is kept in
+memory only, for at most an hour.
+
+## Compatibility
+
+From 1.0, Evalgent accepts every SDK release from the last 12 months, and changes to what the
+SDK sends and receives are additive only. An older SDK stops being accepted only for a security
+or breaking reason, with notice first.
 
 ## License
 

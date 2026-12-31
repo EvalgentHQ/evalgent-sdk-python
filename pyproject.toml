@@ -1,6 +1,6 @@
 [project]
 name = "evalgent"
-version = "0.1.0b6"
+version = "1.0.0"
 readme = "README.md"
 description = "Evalgent's SDK for voice agents: one call at start-up sends traces, both sides of the audio and the agent's setup to Evalgent (Pipecat and LiveKit Agents)."
 requires-python = ">=3.11"
@@ -8,7 +8,7 @@ license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 authors = [{ name = "Evalgent" }]
 classifiers = [
-  "Development Status :: 4 - Beta",
+  "Development Status :: 5 - Production/Stable",
   "Intended Audience :: Developers",
   "Operating System :: OS Independent",
   "Programming Language :: Python :: 3",

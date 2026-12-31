@@ -27,7 +27,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from importlib.metadata import version
 
-from evalgent import _agent, _calls, _config, _consent
+from evalgent import _agent, _calls, _config, _consent, _instructions
 from evalgent._agent import agent
 from evalgent._background import Background
 from evalgent._client import Client
@@ -60,6 +60,7 @@ class _State:
     tracing: Tracing
     pipecat: bool
     started: concurrent.futures.Future[None] | None = None  # the start-up signal
+    fetched: concurrent.futures.Future[bool] | None = None  # Evalgent's instructions at start-up
 
 
 # The frameworks the SDK observes: (its name, its module, its distribution).
@@ -104,8 +105,9 @@ def init(
     so a prompt filled in with a caller's details isn't sent unless the same one repeats in 3
     calls; give ``prompt_template`` (the prompt as written, before it is filled in) to have it
     announced at the first call. An agent whose calls Evalgent refuses (not added yet, or
-    Monitoring off) has its setup announced by the same rule, the SDK counting its refused
-    calls itself (at most once an hour per agent).
+    Monitoring off) has its setup announced the same way, when Evalgent asks for it.
+    Evalgent can also ask the SDK to send less (README, "How Evalgent adjusts the SDK"): never
+    more than these settings allow.
     ``end_wait_s`` (default 5) is how long a call's end waits for its sends before they carry
     on in the background. ``ingest_url`` (else ``EVALGENT_INGEST_URL``) overrides Evalgent's
     default ingest address: for another region, a local run or a self-hosted Evalgent.
@@ -172,8 +174,10 @@ def init(
                     return False
                 state.pipecat = True
             _calls.remove_leftovers()
+            _instructions.STORE.reset()
             _state = state
             _hook_exit()
+            _fetch_instructions(state, framework)
             _send_started(state, framework)
             log.info("evalgent: observing agent %s (%s)", config.agent_id, config.environment)
             return True
@@ -202,6 +206,16 @@ def _framework(
         if installed(module) is not None:
             return name
     return None
+
+
+def _fetch_instructions(state: _State, framework: str | None) -> None:
+    """Evalgent's instructions, asked for once a process, in the background: never waited
+    for, never raising; until they come (or if they don't), the defaults."""
+    try:
+        fetch = _instructions.fetch(state.config, framework, [state.config.agent_id])
+        state.fetched = state.background.submit(fetch, tracked=False)
+    except Exception as exc:
+        log.debug("evalgent: Evalgent's instructions weren't asked for (%s)", type(exc).__name__)
 
 
 def _send_started(state: _State, framework: str | None) -> None:
@@ -331,6 +345,7 @@ def _uninstall() -> None:  # pyright: ignore[reportUnusedFunction] - the tests'
     global _state, _disabled
     _agent.reset()
     _consent.reset()
+    _instructions.STORE.reset()
     with _lock:
         _disabled = False
         state, _state = _state, None

@@ -25,7 +25,7 @@ from typing import Final
 
 from evalgent._config import Config, is_agent_id
 
-__all__ = ["CALL", "agent", "checked", "for_call", "reset"]
+__all__ = ["CALL", "KEPT", "agent", "checked", "for_call", "reset"]
 
 log = logging.getLogger("evalgent")
 
@@ -33,6 +33,9 @@ log = logging.getLogger("evalgent")
 GIVEN: ContextVar[str | None] = ContextVar("evalgent_agent_given", default=None)
 # The agent of the call running here, while it runs: the agent its spans are stamped with.
 CALL: ContextVar[str | None] = ContextVar("evalgent_call_agent", default=None)
+# Whether the call running here is sent (False: Evalgent paused its agent, or sampled it out,
+# when it started): its spans go nowhere.
+KEPT: ContextVar[bool] = ContextVar("evalgent_call_kept", default=True)
 
 _FALLBACK_WARNING: Final = (
     "evalgent: this call has no agent ID, so it's sent as %r, the %s's name. Evalgent keeps it "

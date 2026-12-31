@@ -70,7 +70,7 @@ from opentelemetry.sdk.trace import Span
 from opentelemetry.trace import ProxyTracerProvider
 
 import evalgent
-from evalgent import _agent, _calls, _consent, _phone, _tracing
+from evalgent import _agent, _calls, _consent, _instructions, _phone, _tracing
 from evalgent._background import Background
 from evalgent._client import Client
 from evalgent._config import Config
@@ -386,6 +386,7 @@ class _Call:
         self.ctx = ctx
         self.session = session
         self.agent_id = config.agent_id  # the agent this call is for, set by observe()
+        self.kept = True  # sent at all: decided by observe(), at its start
         self.started_at: str | None = None
         self.ended_at: str | None = None
         self.setup: Setup | None = None
@@ -510,7 +511,7 @@ class _Call:
         """The recorder around the session's audio, once: inside ``session.start()``, just
         before the agent's activity starts, so a greeting in ``on_enter`` is recorded from its
         first frame."""
-        if self.config.record is False or self._record_tried or self._aborted:
+        if self.config.record is False or self._record_tried or self._aborted or not self.kept:
             return
         session = self.session
         if session.input.audio is None or session.output.audio is None:
@@ -651,6 +652,8 @@ class _Call:
     async def _line_after_session(self, call_id: str) -> None:
         if not self.config.trace:  # no spans at all
             return
+        if not self.kept or _instructions.STORE.paused(self.agent_id):
+            return
         loop = asyncio.get_running_loop()
         deadline = loop.time() + _SPAN_WAIT_S
         while getattr(self.session, "_session_span", None) is not None:
@@ -703,6 +706,7 @@ class _Call:
                 recording=self._recording(),
                 end_reason=end_reason,
                 agent_id=self.agent_id,
+                kept=self.kept,
             )
             await asyncio.to_thread(self.tracing.flush, 5.0)  # ended with the session
         except Exception as exc:
@@ -1007,9 +1011,12 @@ def observe(ctx: JobContext | Any, session: AgentSession[Any], agent_id: str | N
         given = _agent.checked(agent_id) if agent_id is not None else _agent.GIVEN.get()
         dispatched: object = getattr(getattr(ctx, "job", None), "agent_name", None)
         call.agent_id = _agent.for_call(config, given, dispatched)
+        # Sent at all: decided once, now (Evalgent may pause an agent or sample calls).
+        call.kept = _instructions.STORE.admit(call.agent_id)
         # The rest of this job runs here, and its tasks start from here: its spans are the
         # call's agent's (no reset: the job's context ends with the job).
         _agent.CALL.set(call.agent_id)
+        _agent.KEPT.set(call.kept)
         setattr(session, _MARK, call)
         untyped: Any = session
         untyped.on("close", call.on_close)

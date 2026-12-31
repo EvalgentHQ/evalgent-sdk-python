@@ -56,7 +56,7 @@ from pipecat.processors.frame_processor import FrameDirection
 from pipecat.transports.base_input import BaseInputTransport
 from pipecat.transports.base_output import BaseOutputTransport
 
-from evalgent import _agent, _calls, _consent, _phone, _pipecat_compat
+from evalgent import _agent, _calls, _consent, _instructions, _phone, _pipecat_compat
 from evalgent._background import Background
 from evalgent._calls import Announcer
 from evalgent._client import Client
@@ -297,6 +297,8 @@ class _Call:
         self.sdk = sdk
         self.id = call_id
         self.agent_id = agent_id  # the agent this call is for
+        # Sent at all: decided once, at its start (Evalgent may pause an agent or sample calls).
+        self.kept = _instructions.STORE.admit(agent_id)
         self.pipeline = pipeline
         self.recorder: _Recorder | None = None
         self.started_at: str | None = None
@@ -421,6 +423,8 @@ class _Call:
         the worker's spans take (its route), so it is exported with them or after them."""
         if self._line_ended_ns is None or self._line_sent or not self.sdk.config.trace:
             return
+        if not self.kept or _instructions.STORE.paused(self.agent_id):
+            return
         self._line_sent = True
         tracing = self.sdk.tracing
         _phone.send(
@@ -505,6 +509,7 @@ class _Call:
                 recording=recording,
                 end_reason=end_reason,
                 agent_id=self.agent_id,
+                kept=self.kept,
             )
         except Exception as exc:
             log.warning("evalgent: the call's end wasn't sent (%s)", type(exc).__name__)
@@ -638,7 +643,7 @@ class Observed:
             if isinstance(proc, BaseInputTransport | BaseOutputTransport):
                 _watch_transport(proc, call)
         built: object = pipeline
-        if self.config.record is not False:
+        if self.config.record is not False and call.kept:  # a call not sent isn't recorded
             start = self.pipecat.recorder_start
             recorder = _Recorder(call, start, num_channels=2, buffer_size=_CHUNK_BYTES)
             for event, handler in (
@@ -792,6 +797,7 @@ def install(observed: Observed) -> None:
             call, route, args, kwargs = None, None, given_args, given_kwargs
         token = ROUTE.set(route)  # the tracers Pipecat takes while building (the turn tracer)
         agent = _agent.CALL.set(call.agent_id) if call is not None else None
+        kept = _agent.KEPT.set(call.kept) if call is not None else None
         try:
             original(self, *args, **kwargs)
         except Exception as exc:
@@ -806,11 +812,16 @@ def install(observed: Observed) -> None:
             if agent is not None:
                 _agent.CALL.reset(agent)
                 agent = None
+            if kept is not None:
+                _agent.KEPT.reset(kept)
+                kept = None
             original(self, *given_args, **given_kwargs)
         finally:
             ROUTE.reset(token)
             if agent is not None:
                 _agent.CALL.reset(agent)
+            if kept is not None:
+                _agent.KEPT.reset(kept)
         if call is not None:
             try:
                 setattr(self, ROUTE_ATTR, route)
@@ -829,6 +840,7 @@ def install(observed: Observed) -> None:
         call: _Call | None = getattr(self, CALL, None)
         # Every span the run makes, in this task and the ones it starts, is this call's agent's.
         agent = _agent.CALL.set(call.agent_id) if call is not None else None
+        kept = _agent.KEPT.set(call.kept) if call is not None else None
         if call is not None and not _has_event(self, _pipecat_compat.START_EVENT):
             call.started_at = call.started_at or _calls.now()
             call.line.started()
@@ -842,6 +854,8 @@ def install(observed: Observed) -> None:
             ROUTE.reset(token)
             if agent is not None:
                 _agent.CALL.reset(agent)
+            if kept is not None:
+                _agent.KEPT.reset(kept)
             if call is not None and not call.ending:  # no end event, or none came (handled once)
                 await call.on_finished(self, None)
             if call is not None:
@@ -885,8 +899,10 @@ def as_worker(worker: object) -> Generator[None]:
     token = ROUTE.set(getattr(worker, ROUTE_ATTR, None))
     call: _Call | None = getattr(worker, CALL, None)
     agent = _agent.CALL.set(call.agent_id if call is not None else None)
+    kept = _agent.KEPT.set(call.kept if call is not None else True)
     try:
         yield
     finally:
+        _agent.KEPT.reset(kept)
         _agent.CALL.reset(agent)
         ROUTE.reset(token)

@@ -2,17 +2,32 @@
 
 Each release is on PyPI as `evalgent`; pin one with `evalgent==VERSION` (README).
 
-## 0.1.0b6 (unreleased)
+## 1.0.0 (unreleased)
 
+The first stable release.
+
+- **Evalgent can adjust the SDK without a new release** (README, "How Evalgent adjusts the
+  SDK"): its replies, and one request the SDK makes in the background at `init()`, can ask the
+  SDK to send an agent's setup, pause sending an agent's calls (up to an hour), leave out an
+  agent's content, send only a share of calls (whole calls), wait before sending again (up to
+  an hour), or print a notice such as "A newer Evalgent SDK is available". It can only ask the
+  SDK to send less than your settings allow, never more: your local settings win when they're
+  stricter. Values the SDK doesn't recognise or that are out of bounds are ignored, nothing in
+  a reply changes where the SDK sends data, and only replies from your ingest address over
+  HTTPS are read. Your agent never waits for it; if Evalgent can't be reached, the SDK keeps
+  its defaults.
 - **An agent not yet added in Evalgent, or with Monitoring off, still has its setup sent**:
   Evalgent refuses such an agent's calls (403 `agent_not_onboarded` or `agent_monitoring_off`)
-  but now takes its setup (prompt, tools and services), so you can see it before you add the
+  but can ask for its setup (prompt, tools and services), so you can see it before you add the
   agent or switch it on. As for every setup, a prompt filled in with a caller's details isn't
-  sent unless the same one repeats: the SDK sends the setup once 3 refused calls in the process
-  have run it, then nothing more for that agent for an hour, whatever Evalgent answers. The
-  refused calls are still dropped, and the send never holds up your agent.
+  sent unless the same one repeats across calls. The refused calls are still dropped, and the
+  send never holds up your agent.
 - A call refused for its agent is logged with what it means (the agent isn't added yet, or
   Monitoring is off) instead of as a problem with the key.
+- **Compatibility promise**: from 1.0, Evalgent accepts every SDK release from the last 12
+  months, and changes to what the SDK sends and receives are additive only. The 0.1.0 betas
+  aren't covered: upgrade to 1.0.
+- Install with `pip install "evalgent[pipecat]>=1.0,<2"` (or `[livekit]`).
 
 ## 0.1.0b5 (2026-12-30)
 

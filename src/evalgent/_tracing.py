@@ -46,7 +46,7 @@ from opentelemetry.sdk.trace.export import BatchSpanProcessor, SpanExporter, Spa
 from opentelemetry.sdk.trace.sampling import ALWAYS_ON
 from opentelemetry.trace import NoOpTracerProvider, ProxyTracerProvider
 
-from evalgent import _agent
+from evalgent import _agent, _instructions
 from evalgent._config import Config
 from evalgent._privacy import Filter
 
@@ -130,8 +130,21 @@ def _in_time(work: Callable[[], bool], deadline: float) -> bool:
     return bool(done) and done[0]
 
 
+_DROPPED_MAX: Final = 10_000  # spans of calls not sent, open at once (the oldest forgotten)
+
+
+def _paused(span: ReadableSpan) -> bool:
+    """Whether Evalgent paused the agent this span is for (``pause_agent``)."""
+    if not _instructions.STORE.restricts_spans():
+        return False
+    agent: object = (span.attributes or {}).get("evalgent.agent_id")
+    return _instructions.STORE.paused(agent if isinstance(agent, str) else None)
+
+
 class EvalgentSpans(SpanProcessor):
-    """Names one framework's spans and sends them, batched, to Evalgent."""
+    """Names one framework's spans and sends them, batched, to Evalgent. A span of a call not
+    sent (``_agent.KEPT``: Evalgent paused its agent, or sampled it out, when it started) or of
+    an agent paused when it ends goes nowhere."""
 
     def __init__(
         self,
@@ -146,6 +159,8 @@ class EvalgentSpans(SpanProcessor):
         self._names = dict(names)
         self._scope = scope
         self._stamp = stamp
+        self._lock = threading.Lock()
+        self._dropped: dict[int, None] = {}  # span IDs of calls not sent, oldest first
 
     def failed(self) -> bool:
         """Whether an export failed since the last time this was asked."""
@@ -159,7 +174,8 @@ class EvalgentSpans(SpanProcessor):
     def send(self, span: ReadableSpan) -> None:
         """One of the SDK's own spans, ended (named already): queued after the spans this
         processor has already been handed, so exported with them or after them."""
-        self._batch.on_end(span)
+        if not _paused(span):
+            self._batch.on_end(span)
 
     def _ours(self, span: ReadableSpan) -> bool:
         found = span.instrumentation_scope
@@ -173,9 +189,22 @@ class EvalgentSpans(SpanProcessor):
                 span.set_attribute("evalgent.agent_id", agent)
             if self._stamp is not None:
                 self._stamp(span)
+            if not _agent.KEPT.get() and span.context is not None:
+                with self._lock:
+                    self._dropped[span.context.span_id] = None
+                    while len(self._dropped) > _DROPPED_MAX:
+                        del self._dropped[next(iter(self._dropped))]
 
     def on_end(self, span: ReadableSpan) -> None:
-        if self._ours(span):
+        if not self._ours(span):
+            return
+        context = span.context
+        if context is not None and self._dropped:
+            with self._lock:
+                if context.span_id in self._dropped:
+                    del self._dropped[context.span_id]
+                    return
+        if not _paused(span):
             self._batch.on_end(span)
 
     def shutdown(self) -> None:

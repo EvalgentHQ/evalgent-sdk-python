@@ -14,12 +14,14 @@ once, at the first call. At most ``REMEMBERED`` setups sent are remembered per p
 
 **An agent whose calls Evalgent refuses** (403 ``agent_not_onboarded``: not added yet;
 ``agent_monitoring_off``: Monitoring switched off) still has its setup taken, so Evalgent can
-show it before the agent is added or switched on. Evalgent can't count such an agent's calls, so
-the SDK counts them itself, by the same rule: once ``REFUSED_ANNOUNCE_AFTER_CALLS`` refused calls
-(3) in this process have run the same setup, that setup is sent, and then nothing more for that
-agent for ``REFUSED_RETRY_S`` (an hour), whatever the answer, so a refused announcement doesn't
-repeat with every call and a setup changed later still arrives. The refused calls themselves
-are dropped, as before.
+show it before the agent is added or switched on: Evalgent asks for it the same way, with
+``announce_setup`` on its refusal (``_instructions``), by the same rule (once the setup has run
+enough calls). The refused calls themselves are dropped.
+
+**Evalgent's other instructions** (``_instructions``): a call is sent whole or not at all,
+decided when it starts (``kept``: an agent paused, or a call sampled out), and a call whose
+agent is paused by its end isn't sent either; an agent whose content Evalgent holds back
+(``send_content``) has no setup announced, its prompt and tools being content.
 """
 
 from __future__ import annotations
@@ -40,8 +42,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Final
 
-from evalgent import _consent
-from evalgent._client import REFUSED_AGENT, Client, Format
+from evalgent import _consent, _instructions
+from evalgent._client import Client, Format
 from evalgent._config import Config
 from evalgent._privacy import redacted_setup
 from evalgent._setup import Setup
@@ -49,8 +51,6 @@ from evalgent._version import __version__
 
 __all__ = [
     "PREFIX",
-    "REFUSED_ANNOUNCE_AFTER_CALLS",
-    "REFUSED_RETRY_S",
     "REMEMBERED",
     "Announcer",
     "Recording",
@@ -68,12 +68,6 @@ __all__ = [
 log = logging.getLogger("evalgent")
 
 REMEMBERED = 100  # setups sent, kept per process (the oldest forgotten)
-# An agent whose calls Evalgent refuses: its setup sent once this many refused calls ran it,
-# then nothing more for that agent for REFUSED_RETRY_S.
-REFUSED_ANNOUNCE_AFTER_CALLS = 3
-REFUSED_RETRY_S = 3600.0
-_REFUSED_COUNTED: Final = 1000  # setups of refused calls counted, per process (oldest forgotten)
-_clock = time.monotonic  # REFUSED_RETRY_S's clock (a test's own)
 _POLL_S: Final = 0.02
 _LEFTOVER_AGE_S: Final = 24 * 3600
 PREFIX: Final = "evalgent-"
@@ -168,9 +162,6 @@ class Announcer:
         # Sent, the oldest first, and on their way: by agent and setup.
         self._announced: OrderedDict[tuple[str, str], None] = OrderedDict()
         self._announcing: dict[tuple[str, str], asyncio.Future[bool]] = {}
-        # Refused calls by agent and setup; when each refused agent's setup was last tried.
-        self._refused_calls: OrderedDict[tuple[str, str], int] = OrderedDict()
-        self._refused_tried: OrderedDict[str, float] = OrderedDict()
 
     def sdk(self) -> dict[str, str]:
         """Which SDK sends (``client_details``): on every call's details as ``client``, and in
@@ -187,49 +178,28 @@ class Announcer:
             await self.announce(setup, agent_id)
 
     async def asked(
-        self, setup: Setup, reply: Mapping[str, Any] | None, agent_id: str | None = None
+        self, setup: Setup, reply: Mapping[str, Any] | bool | None, agent_id: str | None = None
     ) -> None:
-        """After a call's details: the setup whenever Evalgent's reply asks for it (not only at
-        the third call: Evalgent counts the calls it has processed, per agent). Never raises."""
+        """After a call's details: the setup whenever Evalgent asks for it (``announce_setup``:
+        ``True``, or a reply saying it), not only at the third call: Evalgent counts the calls
+        it has processed, per agent, refused ones included. Never raises."""
         if not self.config.announce or self.templating:
             return
-        if reply is not None and reply.get("announce_setup") is True:
+        wanted = (
+            reply
+            if isinstance(reply, bool)
+            else bool(reply and reply.get("announce_setup") is True)
+        )
+        if wanted:
             await self.announce(setup, agent_id)
 
-    async def refused(self, setup: Setup, code: str | None, agent_id: str | None = None) -> None:
-        """After a call's details were refused for its agent (``REFUSED_AGENT``): the setup
-        once ``REFUSED_ANNOUNCE_AFTER_CALLS`` refused calls ran it, at most once per agent in
-        ``REFUSED_RETRY_S``. With a prompt template it was sent at the first call already.
-        Never raises."""
-        if code not in REFUSED_AGENT or not self.config.announce or self.templating:
-            return
-        try:
-            agent = agent_id or self.config.agent_id
-            key = (agent, setup.fingerprint)
-            if key in self._announced:
-                return
-            calls = self._refused_calls.pop(key, 0) + 1
-            self._refused_calls[key] = calls
-            while len(self._refused_calls) > _REFUSED_COUNTED:
-                self._refused_calls.popitem(last=False)
-            if calls < REFUSED_ANNOUNCE_AFTER_CALLS:
-                return
-            tried = self._refused_tried.get(agent)
-            now = _clock()
-            if tried is not None and now - tried < REFUSED_RETRY_S:
-                return
-            self._refused_tried.pop(agent, None)
-            self._refused_tried[agent] = now
-            while len(self._refused_tried) > REMEMBERED:
-                self._refused_tried.popitem(last=False)
-            sent = await self.announce(setup, agent)
-            log.debug("evalgent: a refused agent's setup was %s", "sent" if sent else "not sent")
-        except Exception as exc:
-            log.debug("evalgent: a refused agent's setup wasn't sent (%s)", type(exc).__name__)
-
     async def announce(self, setup: Setup, agent_id: str | None = None) -> bool:
-        """The setup for ``agent_id``, unless this process already sent it. Never raises."""
+        """The setup for ``agent_id``, unless this process already sent it, or Evalgent holds
+        back that agent's content (the setup's prompt and tools are content). Never raises."""
         agent = agent_id or self.config.agent_id
+        if not _instructions.STORE.content_allowed(agent):
+            log.debug("evalgent: the setup isn't sent: Evalgent holds back this agent's content")
+            return False
         key = (agent, setup.fingerprint)
         if key in self._announced:
             return True
@@ -242,10 +212,13 @@ class Announcer:
         except Exception:
             return False
         if sent:
-            self._announced[key] = None
-            while len(self._announced) > REMEMBERED:
-                self._announced.popitem(last=False)
+            self._remember(key)
         return sent
+
+    def _remember(self, key: tuple[str, str]) -> None:
+        self._announced[key] = None
+        while len(self._announced) > REMEMBERED:
+            self._announced.popitem(last=False)
 
     async def _announce(self, setup: Setup, agent_id: str) -> bool:
         fingerprint = setup.fingerprint
@@ -262,7 +235,10 @@ class Announcer:
                 payload["framework_version"] = sdk["framework_version"]
             if self.config.build:
                 payload["build"] = self.config.build
-            return await self.client.announce(payload, agent_id)
+            sent = await self.client.announce(payload, agent_id)
+            if sent:  # remembered before it stops being on its way: never sent twice
+                self._remember((agent_id, fingerprint))
+            return sent
         finally:
             self._announcing.pop((agent_id, fingerprint), None)
 
@@ -284,13 +260,18 @@ async def end(
     recording: Recording | None,
     end_reason: str | None = None,
     agent_id: str | None = None,
+    kept: bool = True,
 ) -> None:
     """A call's end, on the SDK's loop: a templated setup first (at the first call), the
-    call's details, the setup if Evalgent asks for it (or, for an agent whose calls it refuses,
-    once enough refused calls ran it), then the recording; all for the call's
-    agent (``agent_id``, else the service's own)."""
+    call's details, the setup if Evalgent asks for it (for an agent whose calls it refuses
+    too), then the recording; all for the call's agent (``agent_id``, else the service's own).
+    Nothing for a call not ``kept`` (Evalgent paused its agent, or sampled it out, when it
+    started) or whose agent is paused now."""
     config, client = announcer.config, announcer.client
     agent = agent_id or config.agent_id
+    if not kept or _instructions.STORE.paused(agent):
+        log.debug("evalgent: this call isn't sent (Evalgent's pause_agent or sample_rate)")
+        return
     if setup is not None:
         await announcer.at_first_call(setup, agent)
     answer = await client.call_answer(
@@ -306,8 +287,7 @@ async def end(
         )
     )
     if setup is not None:
-        await announcer.asked(setup, answer.reply, agent)
-        await announcer.refused(setup, answer.refused, agent)
+        await announcer.asked(setup, answer.announce, agent)
     # Consent last: a discarded or aborted call's recording is never sent; with defer_upload,
     # only once upload_recording() says so (the details above aren't held up for it).
     if recording is not None and await _consent.allows(call_id, config):

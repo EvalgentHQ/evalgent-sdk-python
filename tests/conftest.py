@@ -48,6 +48,8 @@ def clean(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[None]:
     # The start-up signal only where a test asks for it (the `started` fixture): the
     # other tests count what the SDK sends.
     monkeypatch.setattr(evalgent, "_send_started", _no_start_up_signal)
+    # The start-up fetch of Evalgent's instructions too (the `fetched` fixture).
+    monkeypatch.setattr(evalgent, "_fetch_instructions", _no_start_up_signal)
     monkeypatch.setattr("tempfile.tempdir", str(tmp_path))
     reset_otel()
     saved: tuple[Any, Any] | None = None
@@ -81,12 +83,19 @@ def _no_start_up_signal(_state: object, _framework: object) -> None:
 
 
 SEND_STARTED = evalgent._send_started  # pyright: ignore[reportPrivateUsage]
+FETCH_INSTRUCTIONS = evalgent._fetch_instructions  # pyright: ignore[reportPrivateUsage]
 
 
 @pytest.fixture
 def started(monkeypatch: pytest.MonkeyPatch) -> None:
     """The start-up signal on, as init() sends it."""
     monkeypatch.setattr(evalgent, "_send_started", SEND_STARTED)
+
+
+@pytest.fixture
+def fetched(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The start-up fetch of Evalgent's instructions on, as init() sends it."""
+    monkeypatch.setattr(evalgent, "_fetch_instructions", FETCH_INSTRUCTIONS)
 
 
 @pytest.fixture

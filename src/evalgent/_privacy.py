@@ -16,6 +16,11 @@ can say "withheld (your SDK settings)" instead of "needs X" (names only, never v
 with ``evalgent.privacy.redacted_keys`` (the sorted names of the attributes the hook dropped or
 changed on that span or its events, at most ``REDACTED_KEYS_MAX``) and
 ``evalgent.privacy.recording`` (``"off_by_customer"`` with ``record=False``).
+
+**Evalgent's ``send_content``.** Where Evalgent holds back an agent's content
+(``_instructions``), that agent's spans lose their content too, as with
+``capture_content=False`` (without the marker: it isn't the client's setting). It can only
+take content away, never put back what the client's settings strip.
 """
 
 from __future__ import annotations
@@ -28,6 +33,7 @@ from typing import Any, Final, cast
 
 from opentelemetry.sdk.trace import Event, ReadableSpan
 
+from evalgent import _instructions
 from evalgent._config import Config, Redact
 from evalgent._setup import Setup, Tool
 
@@ -176,15 +182,20 @@ class Filter:
         return self._strip or self._hook is not None or self._recording_off
 
     def attributes(
-        self, given: Mapping[str, Any] | None, changed: set[str] | None = None
+        self,
+        given: Mapping[str, Any] | None,
+        changed: set[str] | None = None,
+        withheld: bool = False,
     ) -> dict[str, Any]:
-        """The attributes filtered; the names the hook dropped or changed go into ``changed``."""
+        """The attributes filtered; the names the hook dropped or changed go into ``changed``.
+        ``withheld``: Evalgent holds back this span's content as well."""
         out: dict[str, Any] = {}
+        strip = self._strip or withheld
         for name, value in (given or {}).items():
             if name.startswith(_OWN):
                 out[name] = value
                 continue
-            if self._strip and is_content(name):
+            if strip and is_content(name):
                 continue
             if self._hook is not None:
                 new = self._hook(name, value)
@@ -212,13 +223,15 @@ class Filter:
     def span(self, span: ReadableSpan) -> ReadableSpan:
         """A copy of an ended span with its attributes and its events' attributes filtered,
         and the markers."""
-        if not self.active:
+        withheld = _withheld(span)
+        if not self.active and not withheld:
             return span
         changed: set[str] = set()
         events = tuple(
-            Event(e.name, self.attributes(e.attributes, changed), e.timestamp) for e in span.events
+            Event(e.name, self.attributes(e.attributes, changed, withheld), e.timestamp)
+            for e in span.events
         )
-        attributes = self._marked(self.attributes(span.attributes, changed), changed)
+        attributes = self._marked(self.attributes(span.attributes, changed, withheld), changed)
         return ReadableSpan(
             name=span.name,
             context=span.context,
@@ -235,9 +248,17 @@ class Filter:
         )
 
     def spans(self, spans: Sequence[ReadableSpan]) -> Sequence[ReadableSpan]:
-        if not self.active:
+        if not self.active and not _instructions.STORE.restricts_content():
             return spans
         return [self.span(s) for s in spans]
+
+
+def _withheld(span: ReadableSpan) -> bool:
+    """Whether Evalgent holds back the content of the agent this span is for."""
+    if not _instructions.STORE.restricts_content():
+        return False
+    agent: object = (span.attributes or {}).get("evalgent.agent_id")
+    return not _instructions.STORE.content_allowed(agent if isinstance(agent, str) else None)
 
 
 def redacted_setup(setup: Setup, config: Config) -> Setup:
