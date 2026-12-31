@@ -261,7 +261,7 @@ async def test_pipeline_failure_sends_error(
 
     async def failing(self: PipelineWorker) -> None:
         await asyncio.sleep(0.3)
-        raise RuntimeError("the caller's PIN 2580")
+        raise RuntimeError("the caller's PIN QZXK")
 
     monkeypatch.setattr(PipelineWorker, "_wait_for_pipeline_finished", failing)
     worker = build(io=PhoneTransport())
@@ -272,7 +272,7 @@ async def test_pipeline_failure_sends_error(
     assert details["end_reason"] == "error"
     attributes = dict(_line(ours).attributes or {})
     assert attributes["evalgent.end_cause"] == "RuntimeError"
-    assert not [said for said in written(ingest) if "2580" in said]
+    assert not [said for said in written(ingest) if "QZXK" in said]
 
 
 async def test_no_transport_events_and_no_end_says_nothing(

@@ -175,7 +175,7 @@ async def test_error_close_sends_error(
         error = llm.LLMError(
             timestamp=_phone.now_ns() / 1e9,
             label="fake",
-            error=RuntimeError("the caller's PIN 2580"),
+            error=RuntimeError("the caller's PIN QZXK"),
             recoverable=False,
         )
         await _closed_on(session, CloseReason.ERROR, error)
@@ -190,7 +190,7 @@ async def test_error_close_sends_error(
         "llm_error",
     )
     assert line.status.status_code is StatusCode.ERROR
-    assert not [said for said in written(ingest) if "2580" in said]
+    assert not [said for said in written(ingest) if "QZXK" in said]
 
 
 async def test_job_shutdown_says_nothing(
